@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.content.IntentCompat
+import androidx.preference.PreferenceManager
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.quran.data.model.SuraAyah
@@ -24,6 +25,7 @@ import com.quran.labs.androidquran.common.audio.model.playback.AudioPathInfo
 import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
 import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
 import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
+import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.service.AudioService
 import com.quran.labs.androidquran.service.QuranDownloadService
 import com.quran.labs.androidquran.ui.TranslationManagerActivity
@@ -377,7 +379,184 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(reader.isTranslation).isFalse()
   }
 
+  // region The bar and the tafsir of one verse
+
+  @Test
+  fun `the verse menu is as wide and as high as the top bar`() {
+    openControls()
+    val top = bounds("reader_info")
+    back()
+    waitFor(500)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    val menu = bounds("verse_menu")
+    assertThat(menu.left).isEqualTo(top.left)
+    assertThat(menu.size).isEqualTo(top.size)
+    listOf("button_tafsir", "button_bookmark_verse").forEach {
+      press(forward)
+      assertFocused(it)
+    }
+  }
+
+  @Test
+  fun `the longest names fit in the verse menu and over the tafsir`() {
+    openTafsir(page = 49)
+    for (sura in listOf(3, 37, 63, 70, 83)) {
+      controller.newIntent(Intent().putExtra("page", reader.quranInfo.getPageNumberForSura(sura)))
+      settle()
+      back()
+      press(KeyEvent.KEYCODE_DPAD_UP)
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      assertFits()
+      press(forward)
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      assertThat(reader.panel).isInstanceOf(ReaderPanel.Tafsir::class.java)
+      assertFits()
+    }
+  }
+
+  @Test
+  fun `tafsir opens over the page that the verse isn't on`() {
+    openTafsir(page = 49)
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 283))
+    assertFits()
+    assertThat(bounds("tafsir_panel").right).isLessThan(pager.width / 2f)
+    assertThat(texts()).contains("Tafsir of 283.")
+
+    controller.close()
+    openTafsir(page = 47, key = KeyEvent.KEYCODE_DPAD_UP)
+    assertThat(reader.quranInfo.getPageFromSuraAyah(2, reader.selectedVerse!!.ayah)).isEqualTo(48)
+    assertThat(bounds("tafsir_panel").left).isGreaterThan(pager.width / 2f)
+  }
+
+  @Test
+  fun `left and right change the verse, and back returns to it on the page`() {
+    openTafsir(page = 49)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    waitUntil { "Tafsir of 285." in texts() }
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    waitUntil { "Tafsir of 284." in texts() }
+    assertThat(reader.currentPage).isEqualTo(49)
+    back()
+    waitFor(500)
+    compose.onNodeWithTag("tafsir_panel").assertDoesNotExist()
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 284))
+  }
+
+  @Test
+  fun `up and down scroll a long tafsir to its end, and each verse starts at the top`() {
+    openTafsir(page = 49, words = 900)
+    val range = { compose.onNodeWithTag("tafsir_text").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange] }
+    val end = range().maxValue()
+    assertThat(end).isGreaterThan(0f)
+    val stops = mutableListOf(0f)
+    repeat(60) {
+      press(KeyEvent.KEYCODE_DPAD_DOWN)
+      waitFor(400)
+      stops += range().value()
+    }
+    assertThat(stops.last()).isEqualTo(end)
+    // nothing is skipped
+    val height = bounds("tafsir_text").height
+    stops.zipWithNext().forEach { (one, next) -> assertThat(next - one).isLessThan(height) }
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 283))
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    waitFor(400)
+    assertThat(range().value()).isLessThan(end)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    waitUntil { "Tafsir of 284." in texts() }
+    assertThat(range().value()).isEqualTo(0f)
+  }
+
+  @Test
+  fun `the tafsir follows the recitation until another verse is chosen`() {
+    openTafsir(page = 49)
+    reader.qariManager.setCurrentQari(2)
+    settle()
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    waitUntil { nextServiceAction { it.action == AudioService.ACTION_PLAYBACK } != null }
+    val request = IntentCompat.getParcelableExtra(
+      lastService!!, AudioService.EXTRA_PLAY_INFO, AudioRequest::class.java
+    )
+    assertThat(request?.start).isEqualTo(SuraAyah(2, 283))
+    recite(PlaybackStatus.PLAYING, verse = SuraAyah(2, 285))
+    waitUntil { "Tafsir of 285." in texts() }
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    waitUntil { "Tafsir of 284." in texts() }
+    recite(PlaybackStatus.PLAYING, verse = SuraAyah(2, 286))
+    assertThat(texts()).contains("Tafsir of 284.")
+  }
+
+  @Test
+  fun `several tafsirs show with their names`() {
+    openTafsir(page = 49, names = arrayOf("Tafsir", "Meaning"))
+    assertThat(texts()).contains("Tafsir of 283.")
+    assertThat(texts()).contains("Meaning of 283.")
+    assertThat(texts().lines()).containsAtLeast("Tafsir", "Meaning")
+  }
+
+  @Test
+  fun `one large page moves over so that the tafsir doesn't cover it`() {
+    PreferenceManager.getDefaultSharedPreferences(context).edit()
+      .putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false)
+      .putString(Constants.PREF_PAGE_TYPE, "madani").commit()
+    openTafsir(page = 49)
+    waitFor(500)
+    assertFits()
+    val panel = bounds("tafsir_panel")
+    assertThat(pageBounds().single { it.left in 1 until pager.width }.left.toFloat()).isAtLeast(panel.right)
+    back()
+    waitFor(500)
+    assertThat(pager.paddingLeft).isEqualTo(pager.paddingRight)
+  }
+
+  @Test
+  fun `tafsir opens the list of downloads when there is none yet`() {
+    open(page = 49)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    press(forward)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(shadowOf(reader).nextStartedActivity.component?.className)
+      .isEqualTo(TranslationManagerActivity::class.java.name)
+    // coming back with one shows it
+    controller.pause()
+    install("Tafsir")
+    controller.resume()
+    waitUntil { "Tafsir of 283." in texts() }
+    // and Select goes back to the list
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(shadowOf(reader).nextStartedActivity.component?.className)
+      .isEqualTo(TranslationManagerActivity::class.java.name)
+  }
+  // endregion
+
   // region Helpers
+
+  private fun openTafsir(
+    page: Int,
+    key: Int = KeyEvent.KEYCODE_DPAD_DOWN,
+    words: Int = 12,
+    names: Array<String> = arrayOf("Tafsir")
+  ) {
+    open(page)
+    install(*names, words = words)
+    press(key)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    press(forward)
+    assertFocused("button_tafsir")
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitUntil { "Tafsir of " in texts() }
+    waitFor(500)
+  }
+
+  private fun texts() = textNodes().joinToString("\n") { it.words.orEmpty() }
+
+  private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
   private var lastService: Intent? = null
 
@@ -400,15 +579,6 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   private fun waitForReciters() {
     waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true } }
     waitFor(500)
-  }
-
-  private fun waitUntil(condition: () -> Boolean) {
-    repeat(100) {
-      if (condition()) return
-      Thread.sleep(20)
-      settle()
-    }
-    throw AssertionError("Nothing happened")
   }
 
   private fun recite(
@@ -477,7 +647,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     // the page behind can be clicked with a mouse, but isn't one of the buttons
     val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
       .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true }
-    assertThat(buttons).isNotEmpty()
+    if (reader.panel !is ReaderPanel.Tafsir) assertThat(buttons).isNotEmpty()
     val texts = textNodes()
     (buttons + texts).forEach {
       val bounds = it.boundsInRoot

@@ -3,7 +3,11 @@ package com.quran.labs.androidquran.tv
 import kotlin.math.ceil
 
 /** Where the pages go on the screen, in pixels: this much space on each side and above and below. */
-data class PageFit(val horizontal: Int, val vertical: Int)
+data class PageFit(val horizontal: Int, val vertical: Int, val right: Int = horizontal) {
+
+  /** Makes room on the left for a panel that would otherwise cover most of the page. */
+  fun besidePanel(panelWidth: Int, margin: Int) = PageFit(panelWidth, vertical, right = margin)
+}
 
 /**
  * Fits the pages to a wide screen.

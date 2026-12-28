@@ -5,6 +5,8 @@ import android.view.KeyEvent
 /** What the reader is showing, as far as the remote is concerned. */
 data class ReaderKeyState(
   val isPanelOpen: Boolean = false,
+  /** The tafsir has no buttons, so the arrows scroll it and move between verses. */
+  val isTafsirOpen: Boolean = false,
   val hasSelection: Boolean = false,
   val isRecitationOn: Boolean = false,
   val isLeftNext: Boolean = true
@@ -15,6 +17,7 @@ enum class ReaderAction {
   NEXT_VERSE, PREVIOUS_VERSE,
   NEXT_SURA, PREVIOUS_SURA,
   SHOW_CONTROLS, SHOW_VERSE_MENU, CLOSE_PANEL,
+  SCROLL_TAFSIR_DOWN, SCROLL_TAFSIR_UP, SHOW_TAFSIR_LIST,
   PLAY_OR_PAUSE, PLAY, PAUSE, STOP, NEXT_RECITED_VERSE, PREVIOUS_RECITED_VERSE,
 
   /** The key does nothing here, and must not reach a view that nobody can see. */
@@ -38,21 +41,33 @@ fun readerActionFor(keyCode: Int, state: ReaderKeyState): ReaderAction? = when (
     if (state.isPanelOpen) ReaderAction.IGNORE else ReaderAction.PREVIOUS_SURA
 
   KeyEvent.KEYCODE_DPAD_LEFT -> when {
+    state.isTafsirOpen -> if (state.isLeftNext) ReaderAction.NEXT_VERSE else ReaderAction.PREVIOUS_VERSE
     state.isPanelOpen -> null
     state.isLeftNext -> ReaderAction.NEXT_PAGE
     else -> ReaderAction.PREVIOUS_PAGE
   }
 
   KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+    state.isTafsirOpen -> if (state.isLeftNext) ReaderAction.PREVIOUS_VERSE else ReaderAction.NEXT_VERSE
     state.isPanelOpen -> null
     state.isLeftNext -> ReaderAction.PREVIOUS_PAGE
     else -> ReaderAction.NEXT_PAGE
   }
 
-  KeyEvent.KEYCODE_DPAD_DOWN -> if (state.isPanelOpen) null else ReaderAction.NEXT_VERSE
-  KeyEvent.KEYCODE_DPAD_UP -> if (state.isPanelOpen) null else ReaderAction.PREVIOUS_VERSE
+  KeyEvent.KEYCODE_DPAD_DOWN -> when {
+    state.isTafsirOpen -> ReaderAction.SCROLL_TAFSIR_DOWN
+    state.isPanelOpen -> null
+    else -> ReaderAction.NEXT_VERSE
+  }
+
+  KeyEvent.KEYCODE_DPAD_UP -> when {
+    state.isTafsirOpen -> ReaderAction.SCROLL_TAFSIR_UP
+    state.isPanelOpen -> null
+    else -> ReaderAction.PREVIOUS_VERSE
+  }
 
   KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> when {
+    state.isTafsirOpen -> ReaderAction.SHOW_TAFSIR_LIST
     state.isPanelOpen -> null
     state.hasSelection -> ReaderAction.SHOW_VERSE_MENU
     else -> ReaderAction.SHOW_CONTROLS

@@ -50,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -83,9 +84,11 @@ import androidx.compose.ui.unit.sp
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.common.audio.model.QariItem
 import com.quran.labs.androidquran.common.ui.core.QuranIcons
+import com.quran.mobile.feature.translation.inline.InlineTranslationState
 import com.quran.mobile.common.ui.core.R as CoreR
 import com.quran.mobile.feature.audiobar.R as AudioBarR
 import com.quran.mobile.feature.qarilist.R as QariListR
+import kotlinx.coroutines.flow.Flow
 
 /** A button with its name under its icon. [tag] is the fixed name that the remote tests look for. */
 data class PanelButton(
@@ -108,7 +111,10 @@ sealed interface ReaderPanel {
   data object Reciters : ReaderPanel
 
   /** [isAtTop] keeps the menu off a verse that's low on the page. */
-  data class VerseMenu(val title: String, val isAtTop: Boolean = false) : ReaderPanel
+  data class VerseMenu(val title: String, val subtitle: String, val isAtTop: Boolean = false) : ReaderPanel
+
+  /** The tafsir of one verse, over the page that the verse isn't on. */
+  data class Tafsir(val title: String, val isAtLeft: Boolean) : ReaderPanel
 }
 
 class PlayerActions(
@@ -127,20 +133,20 @@ const val TAG_RECITER = "button_reciter"
 private const val TAG_STOP = "button_stop"
 private const val TAG_PREVIOUS = "button_previous_verse"
 
-private val PanelColor = Color(0xFA171E25)
+internal val PanelColor = Color(0xFA171E25)
 // lets the verses show faintly through the bars, and still leaves the names on them easy to read
 private val BarColor = PanelColor.copy(alpha = 0.8f)
-private val TextColor = Color(0xFFEEF2F4)
-private val SecondaryTextColor = Color(0xFFB9C5CC)
+internal val TextColor = Color(0xFFEEF2F4)
+internal val SecondaryTextColor = Color(0xFFB9C5CC)
 private val FocusedColor = Color(0xFFEAF2F5)
 private val FocusedTextColor = Color(0xFF12181D)
 
-private val PanelShape = RoundedCornerShape(13.dp)
+internal val PanelShape = RoundedCornerShape(13.dp)
 private val ButtonShape = RoundedCornerShape(8.dp)
 
 // what the bars add to the safe area around their buttons, which are what must never be cut off
-private val PanelMargin = 30.dp
-private val PanelPadding = 18.dp
+internal val PanelMargin = 30.dp
+internal val PanelPadding = 18.dp
 
 private const val ENTER_MS = 260
 private const val EXIT_MS = 180
@@ -174,6 +180,8 @@ fun ReaderPanels(
   reciter: String,
   reciters: List<QariItem>,
   reciterId: Int,
+  tafsir: InlineTranslationState?,
+  tafsirScrolls: Flow<Int>,
   actions: PlayerActions,
   firstFocus: String
 ) {
@@ -183,7 +191,7 @@ fun ReaderPanels(
     fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
 
     Panel(isControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
-      TopBar(title, subtitle, controls, isControls, firstFocus, ::requester)
+      InfoBar(title, subtitle, controls, isControls, isAtTop = true, "reader_info", firstFocus, ::requester)
     }
     Panel(isControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
       PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester)
@@ -191,7 +199,7 @@ fun ReaderPanels(
     }
 
     // kept so that the menu still has its text while it slides away
-    var menu by remember { mutableStateOf(ReaderPanel.VerseMenu("")) }
+    var menu by remember { mutableStateOf(ReaderPanel.VerseMenu("", "")) }
     if (panel is ReaderPanel.VerseMenu) menu = panel
     val isMenu = panel is ReaderPanel.VerseMenu
     Panel(
@@ -200,9 +208,14 @@ fun ReaderPanels(
       if (menu.isAtTop) slideToTop else slideToBottom,
       Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
     ) {
-      VerseMenu(menu, verseButtons, isMenu, ::requester)
-      InitialFocus(isMenu) { requester(verseButtons.first().tag) }
+      val first = verseButtons.first().tag
+      InfoBar(menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, "verse_menu", first, ::requester)
+      InitialFocus(isMenu) { requester(first) }
     }
+
+    // two of them, so that one slides out as the other slides in when the verse is on the other page
+    TafsirSide(panel, isAtLeft = true, tafsir, tafsirScrolls, player, Modifier.align(AbsoluteAlignment.CenterLeft))
+    TafsirSide(panel, isAtLeft = false, tafsir, tafsirScrolls, player, Modifier.align(AbsoluteAlignment.CenterRight))
 
     val isReciters = panel is ReaderPanel.Reciters
     val towardsStart = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
@@ -218,6 +231,31 @@ fun ReaderPanels(
     }
 
     Message(message, isControls, Modifier.align(Alignment.BottomCenter))
+  }
+}
+
+@Composable
+private fun TafsirSide(
+  panel: ReaderPanel,
+  isAtLeft: Boolean,
+  tafsir: InlineTranslationState?,
+  scrolls: Flow<Int>,
+  player: PlayerState,
+  modifier: Modifier
+) {
+  val isOpen = panel is ReaderPanel.Tafsir && panel.isAtLeft == isAtLeft
+  var title by remember { mutableStateOf("") }
+  if (panel is ReaderPanel.Tafsir) title = panel.title
+  val outwards = if (isAtLeft) -1 else 1
+  Panel(
+    isOpen,
+    slideInHorizontally(tween(ENTER_MS, easing = LinearOutSlowInEasing)) { it * outwards } +
+      fadeIn(tween(ENTER_MS)),
+    slideOutHorizontally(tween(EXIT_MS, easing = FastOutLinearInEasing)) { it * outwards } +
+      fadeOut(tween(EXIT_MS)),
+    modifier
+  ) {
+    TafsirPanel(title, tafsir, player, isOpen, scrolls)
   }
 }
 
@@ -245,22 +283,26 @@ private fun InitialFocus(isOpen: Boolean, requester: () -> FocusRequester) {
 }
 
 @Composable
-private fun TopBar(
+private fun InfoBar(
   title: String,
   subtitle: String,
   buttons: List<PanelButton>,
   isOpen: Boolean,
+  isAtTop: Boolean,
+  tag: String,
   firstFocus: String,
   requester: (String) -> FocusRequester
 ) {
   Row(
     modifier = Modifier
-      .padding(start = PanelMargin, end = PanelMargin, top = 12.dp)
+      .padding(horizontal = PanelMargin, vertical = 12.dp)
       .fillMaxWidth()
       .height(74.dp)
       .background(BarColor, PanelShape)
-      .padding(start = PanelPadding, end = PanelPadding, top = 15.dp, bottom = 5.dp)
-      .testTag("reader_info"),
+      // the side towards the edge of the screen is the one that a TV can cut off
+      .padding(horizontal = PanelPadding)
+      .padding(top = if (isAtTop) 15.dp else 5.dp, bottom = if (isAtTop) 5.dp else 15.dp)
+      .testTag(tag),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp)
   ) {
@@ -269,30 +311,6 @@ private fun TopBar(
       Label(subtitle, 14.5, SecondaryTextColor)
     }
     ButtonRow(buttons, isOpen, firstFocus, requester)
-  }
-}
-
-@Composable
-private fun VerseMenu(
-  menu: ReaderPanel.VerseMenu,
-  buttons: List<PanelButton>,
-  isOpen: Boolean,
-  requester: (String) -> FocusRequester
-) {
-  Row(
-    modifier = Modifier
-      .padding(horizontal = PanelMargin)
-      .padding(top = if (menu.isAtTop) 12.dp else 0.dp, bottom = if (menu.isAtTop) 0.dp else 12.dp)
-      .widthIn(max = 620.dp)
-      .height(84.dp)
-      .background(BarColor, PanelShape)
-      .padding(horizontal = PanelPadding, vertical = 15.dp)
-      .testTag("verse_menu"),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(20.dp)
-  ) {
-    Label(menu.title, 19, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
-    ButtonRow(buttons, isOpen, buttons.first().tag, requester)
   }
 }
 
@@ -631,7 +649,7 @@ private fun FocusButton(
 }
 
 @Composable
-private fun Label(
+internal fun Label(
   text: String,
   size: Number,
   color: Color = TextColor,

@@ -5,6 +5,7 @@ appId: ${APP_ID}
 - takeScreenshot: verse
 - pressKey: Remote Dpad Center
 - assertVisible: { id: "verse_menu" }
+- assertVisible: { id: "button_tafsir" }
 - pressKey: Back
 - assertNotVisible: { id: "verse_menu" }
 - pressKey: Back

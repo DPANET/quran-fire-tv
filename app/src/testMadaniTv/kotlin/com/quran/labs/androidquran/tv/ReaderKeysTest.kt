@@ -83,4 +83,18 @@ class ReaderKeysTest {
     assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, reading)).isEqualTo(ReaderAction.IGNORE)
     assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_REWIND, reading)).isEqualTo(ReaderAction.IGNORE)
   }
+
+  @Test
+  fun `in the tafsir the arrows scroll and change the verse`() {
+    val tafsir = ReaderKeyState(isPanelOpen = true, isTafsirOpen = true, hasSelection = true)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_DOWN, tafsir)).isEqualTo(ReaderAction.SCROLL_TAFSIR_DOWN)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_UP, tafsir)).isEqualTo(ReaderAction.SCROLL_TAFSIR_UP)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_LEFT, tafsir)).isEqualTo(ReaderAction.NEXT_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_RIGHT, tafsir)).isEqualTo(ReaderAction.PREVIOUS_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_CENTER, tafsir)).isEqualTo(ReaderAction.SHOW_TAFSIR_LIST)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MENU, tafsir)).isEqualTo(ReaderAction.CLOSE_PANEL)
+    val rightIsNext = tafsir.copy(isLeftNext = false)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_RIGHT, rightIsNext)).isEqualTo(ReaderAction.NEXT_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_LEFT, rightIsNext)).isEqualTo(ReaderAction.PREVIOUS_VERSE)
+  }
 }

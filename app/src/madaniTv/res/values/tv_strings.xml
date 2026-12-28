@@ -8,18 +8,25 @@
   <string name="tv_page_light">Light page</string>
   <string name="tv_add_page_bookmark">Bookmark page</string>
   <string name="tv_remove_page_bookmark">Remove bookmark</string>
-  <string name="tv_add_verse_bookmark">Bookmark verse</string>
+  <string name="tv_add_verse_bookmark">Bookmark ayah</string>
   <string name="tv_sura_list">Suras</string>
-  <string name="tv_close">Close</string>
   <string name="tv_getting_verse_data">Getting verse positions…</string>
   <string name="tv_downloading_percent">Downloading… %1$d%%</string>
-  <string name="tv_show_translation">Translation</string>
+  <string name="tv_show_translation">Tafsir &amp; translation</string>
+  <string name="tv_verse_tafsir">Tafsir</string>
+  <!-- the name of the sura, its number, and the number of the verse -->
+  <string name="tv_verse_title">%1$s %2$s:%3$s</string>
+  <string name="tv_tafsir_empty">There is no text for this ayah.</string>
+  <string name="tv_tafsir_scroll">↑ ↓ Scroll</string>
+  <string name="tv_tafsir_ayah">← → Ayah</string>
+  <string name="tv_tafsir_select">Select: tafsir list</string>
+  <string name="tv_tafsir_back">Back: close</string>
   <string name="tv_show_pages">Quran pages</string>
   <string name="tv_play_from_verse">Play from here</string>
   <string name="tv_getting_verse_text">Getting the verse text…</string>
   <string name="tv_left_is_next">Left opens the next page</string>
   <string name="tv_left_is_next_summary">As the pages of a printed Quran turn. Turn this off to go forward with Right</string>
-  <string name="tv_help"><![CDATA[<b>How do I read with the remote?</b><br/>Left and Right turn the page. Up and Down move from verse to verse. Select shows the bars at the top and bottom, and Back hides them.<br/><br/><b>How do I listen?</b><br/>Press Play on the remote, or press Select and choose Play at the bottom. The name beside it changes the reciter. Rewind and Fast Forward move to the previous or next verse.<br/><br/><b>How do I read a translation or tafsir?</b><br/>Press Select and choose Translation. The first time, a list opens where you can download one or more of them.<br/><br/><b>How do I bookmark?</b><br/>Press Select and choose Bookmark page. For a verse, move to it with Up or Down, then press Select. To delete a bookmark, hold Select on it in the Bookmarks list.<br/><br/><b>How do I go to a sura or page?</b><br/>Choose Suras in the reader. Left and Right move between the lists of suras, juz\' and bookmarks. Jump, in the menu at the top, goes to any page or verse.<br/><br/><b>How do I make the text larger?</b><br/>Press Select and choose Large page. The size of translations is in Settings.]]></string>
+  <string name="tv_help"><![CDATA[<b>How do I read with the remote?</b><br/>Left and Right turn the page. Up and Down move from verse to verse. Select shows the bars at the top and bottom, and Back hides them.<br/><br/><b>How do I listen?</b><br/>Press Play on the remote, or press Select and choose Play at the bottom. The name beside it changes the reciter. Rewind and Fast Forward move to the previous or next verse.<br/><br/><b>How do I read a translation or tafsir?</b><br/>Press Select and choose Tafsir &amp; translation. The first time, a list opens where you can download one or more of them. For the tafsir of one ayah beside its page, move to it with Up or Down, press Select and choose Tafsir.<br/><br/><b>How do I bookmark?</b><br/>Press Select and choose Bookmark page. For a verse, move to it with Up or Down, then press Select. To delete a bookmark, hold Select on it in the Bookmarks list.<br/><br/><b>How do I go to a sura or page?</b><br/>Choose Suras in the reader. Left and Right move between the lists of suras, juz\' and bookmarks. Jump, in the menu at the top, goes to any page or verse.<br/><br/><b>How do I make the text larger?</b><br/>Press Select and choose Large page. The size of translations is in Settings.]]></string>
 
   <!-- in place of the phone's hints, which are about touching the screen -->
   <string name="notes_empty_hint">Notes can’t be added on the TV yet.</string>
