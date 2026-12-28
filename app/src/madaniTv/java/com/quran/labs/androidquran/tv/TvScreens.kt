@@ -2,8 +2,6 @@ package com.quran.labs.androidquran.tv
 
 import android.app.Activity
 import android.app.Application.ActivityLifecycleCallbacks
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -59,8 +57,11 @@ class TvScreens : ActivityLifecycleCallbacks {
   }
 
   override fun onActivityStarted(activity: Activity) {
-    if (activity is TvReaderActivity) return
     val decor = activity.window.decorView as ViewGroup
+    if (activity is TvReaderActivity) {
+      decor.setTag(R.id.tv_reader, true)
+      return
+    }
     if (decor.getTag(R.id.tv_focus) != null) return
 
     val content = activity.findViewById<ViewGroup>(android.R.id.content)
@@ -194,7 +195,8 @@ private class ScreenFocus(
         if (!hasFocus && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           decor.post {
             WindowInspector.getGlobalWindowViews().filterIsInstance<ViewGroup>()
-              .filter { it.context.activity() !is TvReaderActivity }
+              // a window doesn't say which screen it belongs to
+              .filter { it.getTag(R.id.tv_reader) == null }
               .forEach(FocusFrame::addTo)
           }
         }
@@ -259,9 +261,6 @@ private class ScreenFocus(
     val tab = if (tabs != null && pager != null) tabs.getChildAt(pager.currentItem) else null
     if (tab?.requestFocus() != true) decor.requestFocus()
   }
-
-  private tailrec fun Context.activity(): Activity? =
-    this as? Activity ?: (this as? ContextWrapper)?.baseContext?.activity()
 
   private companion object {
     const val SETTLE_MS = 400L

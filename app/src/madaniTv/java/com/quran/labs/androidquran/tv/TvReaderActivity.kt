@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
@@ -62,6 +63,7 @@ import com.quran.labs.androidquran.ui.helpers.AyahSelectedListener
 import com.quran.labs.androidquran.ui.helpers.QuranPage
 import com.quran.labs.androidquran.ui.helpers.QuranPageAdapter
 import com.quran.labs.androidquran.ui.translation.TranslationPlace
+import com.quran.labs.androidquran.ui.translation.TranslationAdapter
 import com.quran.labs.androidquran.util.AudioUtils
 import com.quran.labs.androidquran.util.QuranFileUtils
 import com.quran.labs.androidquran.util.QuranScreenInfo
@@ -185,6 +187,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   /** The sura last jumped to. Two can start on one screen, so the page alone doesn't tell. */
   private var jumpedToSura: Int? = null
 
+  /** The verse that each of the two translated pages was left at. */
+  private val versesLeft = mutableMapOf<Int, SuraAyah>()
+
   /** Keys whose press was used here, so that their release doesn't click whatever got the focus. */
   private val usedKeys = mutableSetOf<Int>()
 
@@ -248,6 +253,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     viewPager.adapter = pagerAdapter
     viewPager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
       override fun onPageSelected(position: Int) = onPageShown(position)
+    })
+
+    viewPager.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+      override fun onChildViewAdded(parent: View, child: View) {
+        if (isDualPages) child.lists().forEach { it.addItemDecoration(PageMark(::isNight) { verse -> isInUse(verse) }) }
+      }
+
+      override fun onChildViewRemoved(parent: View, child: View) = Unit
     })
 
     // the pager fills the screen, so that pages slide in from its edge and not out of nowhere
@@ -342,7 +355,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun onPageShown(position: Int) {
     val shown = quranInfo.getPageFromPosition(position, isDualPages)
-    if (shown != page) jumpedToSura = null
+    if (shown != page) {
+      jumpedToSura = null
+      versesLeft.clear()
+    }
     page = shown
     pages.value = page
   }
@@ -545,7 +561,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       ReaderAction.NEXT_SURA -> moveSura(1)
       ReaderAction.PREVIOUS_SURA -> moveSura(-1)
       ReaderAction.SHOW_CONTROLS -> openPanel(ReaderPanel.Controls)
-      ReaderAction.SHOW_VERSE_MENU -> selectedVerse?.let {
+      ReaderAction.SHOW_VERSE_MENU -> selectedVerse?.takeUnless(::unfold)?.let {
         val versePage = quranInfo.getPageFromSuraAyah(it.sura, it.ayah)
         val subtitle = quranDisplayData.getPageSubtitle(this, versePage)
         openPanel(ReaderPanel.VerseMenu(verseTitle(it), subtitle, isAtTop = isSelectionLow()))
@@ -583,10 +599,28 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private val pagesPerScreen: Int get() = if (isDualPages) 2 else 1
 
   private fun turnPage(direction: Int, isHeld: Boolean) {
+    // holding the button is for going far, so it doesn't stop at each of the two
+    if (isDualPages && isTranslation && !isHeld) {
+      moveToPage(direction)
+      return
+    }
     val next = page + direction * pagesPerScreen
     if (!quranInfo.isValidPage(next)) return
     showPage(next, animate = !isHeld)
     if (selectedVerse != null) select(firstVerseShown())
+  }
+
+  /**
+   * Translated pages scroll one by one, so the arrows go to the other of the two before they turn
+   * them. Going back to a page returns to the verse that was left there.
+   */
+  private fun moveToPage(direction: Int) {
+    val verse = selectedVerse ?: player.currentVerse?.takeIf { player.isActive }
+    val from = verse?.let(::pageOf)?.takeIf { it in page until page + pagesPerScreen } ?: page
+    val next = from + direction
+    if (!quranInfo.isValidPage(next)) return
+    selectedVerse?.let { versesLeft[from] = it }
+    select(versesLeft[next].takeIf { next in page until page + pagesPerScreen } ?: firstVerseOf(next))
   }
 
   private fun moveVerse(direction: Int) {
@@ -612,10 +646,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   /** Moves through a verse that doesn't fit on the screen, before going on to the next one. */
   private fun scrollWithinVerse(verse: SuraAyah, direction: Int): Boolean {
     if (isTranslation) {
-      val pageView = pagerAdapter.getFragmentIfExists(viewPager.currentItem)?.view as? ViewGroup
-      return pageView?.descendants.orEmpty()
-        .filterIsInstance<RecyclerView>()
-        .any { it.scrollWithinVerse(verse, direction) }
+      return listsShown().any { it.scrollWithinVerse(verse, direction) }
     }
     val lines = selectedLines ?: return false
     if (isDualPages) return false
@@ -625,6 +656,19 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (move != 0) viewPager.scrollMiddleBy(move * lineSpacing)
     return move != 0
   }
+
+  /** The lists of translated verses on the screen, one for each page. */
+  private fun listsShown(): List<RecyclerView> =
+    pagerAdapter.getFragmentIfExists(viewPager.currentItem)?.view?.lists().orEmpty()
+
+  private fun View.lists(): List<RecyclerView> =
+    (this as? ViewGroup)?.descendants.orEmpty().filterIsInstance<RecyclerView>().toList()
+
+  private fun isInUse(verse: SuraAyah): Boolean = selectedVerse?.let(::pageOf) == pageOf(verse)
+
+  /** A tafsir can be shortened, or only say which verse it's with, until it's asked for. */
+  private fun unfold(verse: SuraAyah): Boolean =
+    isTranslation && listsShown().count { (it.adapter as? TranslationAdapter)?.unfold(verse) == true } > 0
 
   private fun verseTitle(verse: SuraAyah): String = getString(
     R.string.tv_verse_title,
@@ -649,10 +693,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
-  private fun firstVerseShown(): SuraAyah {
+  private fun firstVerseShown(): SuraAyah = firstVerseOf(page)
+
+  private fun firstVerseOf(page: Int): SuraAyah {
     val bounds = quranInfo.getPageBounds(page)
     return SuraAyah(bounds[0], bounds[1])
   }
+
+  private fun pageOf(verse: SuraAyah): Int = quranInfo.getPageFromSuraAyah(verse.sura, verse.ayah)
 
   private fun lastVerseShown(): SuraAyah {
     val otherPage = page + pagesPerScreen - 1
@@ -666,6 +714,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     showVersePage(verse)
     readingEventPresenter.onJump(verse)
     findLines(verse)
+    updatePageMarks()
+  }
+
+  private fun updatePageMarks() {
+    if (isTranslation) viewPager.lists().forEach { it.invalidate() }
   }
 
   private fun showVersePage(verse: SuraAyah) {
@@ -691,11 +744,13 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun clearSelection() {
     selectedVerse = null
     readingEventPresenter.clearJump()
+    updatePageMarks()
   }
 
   /** Points out where a sura or a search result starts, without selecting it. */
   private fun highlightBriefly(verse: SuraAyah) {
     selectedVerse = null
+    updatePageMarks()
     readingEventPresenter.onJump(verse)
     expireJumpJob?.cancel()
     expireJumpJob = lifecycleScope.launch { readingEventPresenter.expireJumps() }

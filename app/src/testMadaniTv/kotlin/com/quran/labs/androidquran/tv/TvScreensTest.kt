@@ -270,6 +270,16 @@ abstract class TvScreensTest {
   }
 
   @Test
+  fun `the reader that opens over a page gets no frame of its own`() {
+    open<QuranActivity>()
+    val reader = Robolectric.buildActivity(TvReaderActivity::class.java).setup()
+    activity.window.callback.onWindowFocusChanged(false)
+    shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+    assertThat(FocusFrame.of(reader.get().window.decorView as ViewGroup)).isNull()
+    reader.close()
+  }
+
+  @Test
   fun `a choice in a dialog shows where the remote is`() {
     open<QuranPreferenceActivity>()
     goTo(R.string.prefs_download_amount_title)

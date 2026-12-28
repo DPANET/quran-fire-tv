@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.content.IntentCompat
@@ -71,6 +72,29 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       press(backward)
       assertFocused(it)
     }
+  }
+
+  @Test
+  fun `the top bar names only the button that has the focus, and nothing moves for it`() {
+    openControls()
+    waitFor(500)
+    val places = TOP_BAR.map { bounds(it) }
+    TOP_BAR.forEachIndexed { index, tag ->
+      if (index > 0) press(forward)
+      waitFor(500)
+      val name = compose.onAllNodesWithTag("button_name", useUnmergedTree = true).fetchSemanticsNodes().single()
+      assertThat(name.words).isEqualTo(
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+      )
+      assertThat(name.boundsInRoot.center.x).isWithin(2f).of(bounds(tag).center.x)
+      assertThat(name.boundsInRoot.top).isAtLeast(bounds(tag).bottom)
+      assertThat(name.boundsInRoot.bottom).isAtMost(bounds("reader_info").bottom)
+      assertThat(TOP_BAR.map { bounds(it) }).isEqualTo(places)
+      assertFits()
+    }
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    waitFor(500)
+    compose.onNodeWithTag("button_name", useUnmergedTree = true).assertDoesNotExist()
   }
 
   @Test

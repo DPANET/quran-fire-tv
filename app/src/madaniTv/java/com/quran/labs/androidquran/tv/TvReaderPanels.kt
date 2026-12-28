@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +71,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -191,7 +193,7 @@ fun ReaderPanels(
     fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
 
     Panel(isControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
-      InfoBar(title, subtitle, controls, isControls, isAtTop = true, "reader_info", firstFocus, ::requester)
+      InfoBar(title, subtitle, controls, isControls, isAtTop = true, hasNames = false, "reader_info", firstFocus, ::requester)
     }
     Panel(isControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
       PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester)
@@ -209,7 +211,9 @@ fun ReaderPanels(
       Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
     ) {
       val first = verseButtons.first().tag
-      InfoBar(menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, "verse_menu", first, ::requester)
+      InfoBar(
+        menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, hasNames = true, "verse_menu", first, ::requester
+      )
       InitialFocus(isMenu) { requester(first) }
     }
 
@@ -289,6 +293,7 @@ private fun InfoBar(
   buttons: List<PanelButton>,
   isOpen: Boolean,
   isAtTop: Boolean,
+  hasNames: Boolean,
   tag: String,
   firstFocus: String,
   requester: (String) -> FocusRequester
@@ -310,7 +315,7 @@ private fun InfoBar(
       Label(title, 19, weight = FontWeight.SemiBold)
       Label(subtitle, 14.5, SecondaryTextColor)
     }
-    ButtonRow(buttons, isOpen, firstFocus, requester)
+    ButtonRow(buttons, isOpen, hasNames, firstFocus, requester)
   }
 }
 
@@ -318,6 +323,7 @@ private fun InfoBar(
 private fun ButtonRow(
   buttons: List<PanelButton>,
   isOpen: Boolean,
+  hasNames: Boolean,
   firstFocus: String,
   requester: (String) -> FocusRequester
 ) {
@@ -329,6 +335,10 @@ private fun ButtonRow(
     horizontalArrangement = Arrangement.spacedBy(4.dp)
   ) {
     buttons.forEach { button ->
+      if (!hasNames) {
+        IconButton(button, isOpen, Modifier.focusRequester(requester(button.tag)))
+        return@forEach
+      }
       FocusButton(
         tag = button.tag,
         isOpen = isOpen,
@@ -342,6 +352,34 @@ private fun ButtonRow(
           Label(button.label, 14, color)
         }
       }
+    }
+  }
+}
+
+/** Its name shows under it only while it has the focus, over the space of its neighbours. */
+@Composable
+private fun IconButton(button: PanelButton, isOpen: Boolean, modifier: Modifier) {
+  var isFocused by remember { mutableStateOf(false) }
+  Column(Modifier.size(54.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    FocusButton(
+      tag = button.tag,
+      isOpen = isOpen,
+      onClick = button.onClick,
+      shape = CircleShape,
+      modifier = modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = button.label },
+      padding = PaddingValues(0.dp),
+      onFocus = { isFocused = it }
+    ) { color, scale ->
+      Icon(button.icon.painter(), null, Modifier.size(25.dp).scale(scale), color)
+    }
+    AnimatedVisibility(
+      isFocused,
+      Modifier.wrapContentWidth(unbounded = true),
+      enter = fadeIn(tween(FOCUS_MS)),
+      exit = fadeOut(tween(FOCUS_MS))
+    ) {
+      // the button already says its name to screen readers
+      Label(button.label, 14, modifier = Modifier.testTag("button_name").semantics { hideFromAccessibility() })
     }
   }
 }

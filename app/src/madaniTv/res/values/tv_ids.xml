@@ -2,4 +2,5 @@
 <resources>
   <item name="tv_focus" type="id" />
   <item name="tv_focus_frame" type="id" />
+  <item name="tv_reader" type="id"/>
 </resources>

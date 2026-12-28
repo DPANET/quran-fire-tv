@@ -322,6 +322,23 @@ internal class TranslationAdapter(
     }
   }
 
+  /** Shows all of an ayah's text that's folded away. Returns false if there is no more of it. */
+  fun unfold(ayah: SuraAyah): Boolean {
+    var isFolded = false
+    data.forEachIndexed { position, row ->
+      if (row.type == TranslationViewRow.Type.TRANSLATION_TEXT && row.ayahInfo.asSuraAyah() == ayah) {
+        val what = row.ayahInfo.ayahId to row.translationIndex
+        val isLink = row.link != null && expandedHyperlinks.add(what)
+        val isLong = (row.data?.length ?: 0) > MAX_TAFSEER_LENGTH && expandedTafseerAyahs.add(what)
+        if (isLink || isLong) {
+          isFolded = true
+          notifyItemChanged(position)
+        }
+      }
+    }
+    return isFolded
+  }
+
   private fun toggleTafseerJump(view: View) {
     val position = recyclerView.getChildAdapterPosition(view)
     if (position != RecyclerView.NO_POSITION) {

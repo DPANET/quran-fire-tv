@@ -15,6 +15,7 @@ import com.quran.labs.androidquran.model.translation.TranslationVerseLoader
 import com.quran.labs.androidquran.util.QuranSettings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -56,8 +57,16 @@ abstract class TvReaderTestBase {
     settle()
   }
 
-  /** Installs translations, as if they had been downloaded. Each verse has [words] words of text. */
-  protected fun install(vararg names: String, words: Int = 12, language: String = "en") {
+  /**
+   * Installs translations, as if they had been downloaded. Each verse has [words] words of text, but
+   * the ones in [links] only say which other verse of the sura has theirs.
+   */
+  protected fun install(
+    vararg names: String,
+    words: Int = 12,
+    language: String = "en",
+    links: Map<Int, Int> = emptyMap()
+  ) {
     val adapter = reader.tafsirPresenterFactory.part<TranslationVerseLoader>().part<TranslationsDBAdapter>()
     val directory = reader.quranFileUtils.getQuranDatabaseDirectory().apply { mkdirs() }
     // the app keeps these files open, so each test needs its own
@@ -66,17 +75,23 @@ abstract class TvReaderTestBase {
       SQLiteDatabase.openOrCreateDatabase(File(directory, files.getValue(name)), null).use { database ->
         database.execSQL("create table verses(sura integer, ayah integer, text text)")
         for (ayah in 1..286) {
-          val text = "$name of $ayah. " + "word ".repeat(words)
-          database.execSQL("insert into verses values(2, ?, ?)", arrayOf<Any>(ayah, text))
+          val text = links[ayah]?.let { reader.quranInfo.getAyahId(2, it).toString() }
+            ?: ("$name of $ayah. " + "word ".repeat(words) + "end")
+          // links are to a verse's place in the whole book
+          database.execSQL(
+            "insert into verses(rowid, sura, ayah, text) values(?, 2, ?, ?)",
+            arrayOf<Any>(reader.quranInfo.getAyahId(2, ayah), ayah, text)
+          )
         }
       }
     }
     val items = names.mapIndexed { index, name ->
       val id = index + 1
-      TranslationItem(Translation(id, 1, 1, name, "", files.getValue(name), "", "", language, name), 1, id)
+      TranslationItem(Translation(id, 5, 1, name, "", files.getValue(name), "", "", language, name), 1, id)
     }
     runBlocking { adapter.writeTranslationUpdates(items) }
-    waitUntil { runBlocking { adapter.getTranslations().first().size == names.size } }
+    // the list comes through the main thread, which mustn't be kept waiting for it
+    waitUntil { runBlocking { withTimeoutOrNull(20) { adapter.getTranslations().first().size } } == names.size }
     waitFor(500)
   }
 
