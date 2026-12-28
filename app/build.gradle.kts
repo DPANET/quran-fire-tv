@@ -80,6 +80,9 @@ android {
     // the Fire TV app: the same pages and data as madani, with its own screens
     create("madaniTv") {
       applicationId = "com.qurantv.reader"
+      // its own numbers, as it has its own store page. Each upload needs a higher code.
+      versionCode = 10000
+      versionName = "1.0.0"
     }
   }
 

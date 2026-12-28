@@ -16,7 +16,9 @@ import com.quran.mobile.feature.pagetheme.PageThemeConstants
 class TvDefaults : Initializer<Unit> {
   override fun create(context: Context) {
     apply(PreferenceManager.getDefaultSharedPreferences(context))
-    (context.applicationContext as Application).registerActivityLifecycleCallbacks(TvScreens())
+    val application = context.applicationContext as Application
+    application.registerActivityLifecycleCallbacks(TvScreens())
+    TvPlayback(application).start()
   }
 
   override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()

@@ -9,6 +9,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
 import androidx.preference.children
 import androidx.recyclerview.widget.RecyclerView
+import com.quran.labs.androidquran.BuildConfig
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.ui.fragment.AboutFragment
@@ -32,7 +33,10 @@ object TvSettings {
         addDirection(fragment)
       }
       // a TV may have no browser, and opening a link would then end the app. The names stay.
-      is AboutFragment -> removeLinks(fragment.preferenceScreen)
+      is AboutFragment -> {
+        removeLinks(fragment.preferenceScreen)
+        addAboutTv(fragment)
+      }
     }
     fragment.listView.addOnChildAttachStateChangeListener(SliderKeys(fragment))
   }
@@ -48,6 +52,30 @@ object TvSettings {
       isIconSpaceReserved = false
       order = 0
     })
+  }
+
+  private fun addAboutTv(fragment: PreferenceFragmentCompat) {
+    val context = fragment.requireContext()
+    val header = fragment.preferenceScreen.children.first()
+    header.title = "${context.getString(R.string.tv_app_name)} ${BuildConfig.VERSION_NAME}"
+    header.setSummary(R.string.tv_about)
+    if (fragment.findPreference<Preference>(ABOUT_SOURCE) != null) return
+    val items = listOf(
+      Triple(ABOUT_SOURCE, R.string.tv_about_source, R.string.tv_source_url),
+      Triple("tvAboutPrivacy", R.string.tv_about_privacy, R.string.tv_privacy_url)
+    )
+    // right after the header, before the lists of sources
+    fragment.preferenceScreen.children.drop(1).forEach { it.order += items.size }
+    items.forEachIndexed { index, (name, title, summary) ->
+      fragment.preferenceScreen.addPreference(Preference(context).apply {
+        key = name
+        setTitle(title)
+        setSummary(summary)
+        isIconSpaceReserved = false
+        isSingleLineTitle = false
+        order = header.order + 1 + index
+      })
+    }
   }
 
   private fun removeLinks(group: PreferenceGroup) {
@@ -93,5 +121,6 @@ object TvSettings {
     }
   }
 
+  private const val ABOUT_SOURCE = "tvAboutSource"
   private const val SMALLEST_TEXT = 10
 }

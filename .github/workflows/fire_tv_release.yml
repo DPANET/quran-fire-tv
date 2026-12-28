@@ -1,0 +1,83 @@
+name: Fire TV release
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What changed, for the store page
+        default: Improvements and fixes.
+      draft:
+        description: Send to Amazon as a draft (not for the first version)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  release:
+    name: Build and sign
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the Code
+        uses: actions/checkout@v7
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version-file: .github/workflows/.java-version
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Test the upload script
+        run: python3 -B -m unittest upload_test
+        working-directory: fire-tv-release
+
+      - name: Run tests
+        run: ./gradlew :app:testMadaniTvDebugUnitTest -PdisableFirebase
+
+      - name: Get the signing key
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "Add the secrets from fire-tv-release/README.md first."; exit 1; }
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/key.p12"
+        env:
+          KEYSTORE: ${{ secrets.TV_KEYSTORE_BASE64 }}
+
+      - name: Build
+        run: ./gradlew :app:assembleMadaniTvRelease -PdisableFirebase
+        env:
+          ORG_GRADLE_PROJECT_STORE_FILE: ${{ runner.temp }}/key.p12
+          ORG_GRADLE_PROJECT_STORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_KEY_ALIAS: release
+          ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+
+      - name: Delete the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.p12"
+
+      - name: Check the APK
+        run: |
+          mv app/build/outputs/apk/madaniTv/release/app-madaniTv-release.apk quran-tv.apk
+          bash fire-tv-release/check-apk.sh quran-tv.apk
+
+      - name: Offer the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: quran-tv
+          path: quran-tv.apk
+
+      - name: Send to Amazon as a draft
+        if: inputs.draft
+        run: python3 fire-tv-release/upload.py quran-tv.apk --notes "$NOTES"
+        env:
+          NOTES: ${{ inputs.notes }}
+          AMAZON_APP_ID: ${{ secrets.AMAZON_APP_ID }}
+          AMAZON_CLIENT_ID: ${{ secrets.AMAZON_CLIENT_ID }}
+          AMAZON_CLIENT_SECRET: ${{ secrets.AMAZON_CLIENT_SECRET }}
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx8G -XX:MaxMetaspaceSize=1G -XX:+HeapDumpOnOutOfMemoryError -XX:+UseParallelGC -Dfile.encoding=UTF-8"

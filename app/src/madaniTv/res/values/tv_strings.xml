@@ -31,4 +31,10 @@
   <!-- in place of the phone's hints, which are about touching the screen -->
   <string name="notes_empty_hint">Notes can’t be added on the TV yet.</string>
   <string name="search_key">Type a word to find the verses that have it</string>
+
+  <string name="tv_about">A free Quran reader for the TV. It is based on Quran for Android. Please remember everyone who worked on it in your prayers.</string>
+  <string name="tv_about_source">Free software under the GNU GPL, version 3. The source code is at:</string>
+  <string name="tv_about_privacy">Privacy policy</string>
+  <string name="tv_source_url" translatable="false">github.com/DPANET/quran-fire-tv</string>
+  <string name="tv_privacy_url" translatable="false">github.com/DPANET/quran-fire-tv/blob/main/fire-tv-release/PRIVACY.md</string>
 </resources>

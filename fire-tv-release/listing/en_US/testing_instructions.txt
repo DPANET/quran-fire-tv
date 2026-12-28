@@ -1,0 +1,12 @@
+No account or login is needed. The app needs an internet connection. On the first start it downloads the Quran pages, which can take a few minutes.
+
+Remote control:
+- The app opens on the list of surahs. Select opens a surah in the reader.
+- In the reader, Left opens the next page and Right the page before, as in a printed Arabic book.
+- Up and Down move between ayahs. Select on an ayah opens its menu: play from here, tafsir, bookmark.
+- Select with no ayah chosen shows the bars at the top and bottom. The Menu button does too.
+- Back closes one thing at a time, then returns to the list, then leaves the app.
+- Play/Pause, Rewind and Fast Forward control the recitation.
+
+Sound:
+This app plays audio recitation of the Quran and works as a music app does. The recitation plays on when Home is pressed, and Play/Pause and Alexa still control it. It stops when the app is left with Back. It pauses, and stays paused, when HDMI is disconnected.

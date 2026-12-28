@@ -1,0 +1,30 @@
+Quran TV brings the pages of the Madani Mushaf to the big screen, made for the Fire TV remote.
+
+READ
+- Two pages side by side, or one large page
+- Left and Right turn the page, Up and Down move from ayah to ayah
+- Light and dark pages
+- Menus that hide themselves, so only the page is on the screen
+- Go straight to any surah, juz', page or ayah
+
+LISTEN
+- Three reciters: Minshawi, Husary and Abdullah Basfar
+- The ayah being recited is highlighted, and the pages turn along
+- Repeat an ayah, or change the speed
+- Play, Pause, Rewind and Fast Forward on the remote work too
+- Recitation plays on when you press Home, and stops when you leave the app with Back
+
+UNDERSTAND
+- Download translations and tafsir in many languages
+- Read the tafsir of one ayah beside its page, or whole pages of translation
+- Search the Quran
+
+KEEP YOUR PLACE
+- Bookmark pages and ayahs
+- Pick up again from your last page
+
+No ads, no account and no purchases. Your bookmarks stay on your device. An internet connection is needed to get pages, recitations and translations the first time.
+
+The menus are in English, Arabic and other languages.
+
+Quran TV is free, open source software under the GNU GPL version 3, based on Quran for Android. The source code is at github.com/DPANET/quran-fire-tv.

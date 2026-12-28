@@ -362,7 +362,14 @@ abstract class TvScreensTest {
     open<AboutUsActivity>()
     press(DOWN, times = 5)
     assertFocusShows()
-    assertThat(preferences().preferenceScreen.all().mapNotNull { it.intent }).isEmpty()
+    val items = preferences().preferenceScreen.all()
+    assertThat(items.mapNotNull { it.intent }).isEmpty()
+    // what this app is based on, its licence and where its code is come first
+    assertThat(items.take(3).map { it.summary }).containsExactly(
+      context.getString(R.string.tv_about),
+      context.getString(R.string.tv_source_url),
+      context.getString(R.string.tv_privacy_url)
+    ).inOrder()
   }
 
   @Test
