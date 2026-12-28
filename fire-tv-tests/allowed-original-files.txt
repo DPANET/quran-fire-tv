@@ -1,4 +1,5 @@
 # Original files that the TV version may change. Keep this short: each one can conflict on an update.
+README.md
 app/build.gradle.kts
 app/src/main/java/com/quran/labs/androidquran/ui/PagerActivity.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/QuranPageFragment.kt
