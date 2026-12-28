@@ -1,0 +1,212 @@
+package com.quran.labs.androidquran.tv
+
+import android.content.Context
+import android.content.Intent
+import com.quran.data.core.QuranInfo
+import com.quran.data.model.SuraAyah
+import com.quran.labs.androidquran.common.audio.model.QariItem
+import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
+import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
+import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
+import com.quran.labs.androidquran.common.audio.repository.AudioStatusRepository
+import com.quran.labs.androidquran.common.audio.repository.CurrentQariManager
+import com.quran.labs.androidquran.feature.reading.presenter.AudioPresenter
+import com.quran.labs.androidquran.feature.reading.presenter.AudioPresenterScreen
+import com.quran.labs.androidquran.service.AudioService
+import com.quran.labs.androidquran.service.QuranDownloadService
+import com.quran.labs.androidquran.util.AudioUtils
+import com.quran.labs.androidquran.util.QuranSettings
+import com.quran.mobile.common.download.DownloadConstants
+import com.quran.mobile.common.download.DownloadInfo
+import com.quran.mobile.common.download.DownloadInfoStreams
+import dev.zacsweers.metro.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+sealed interface PlayerState {
+  data object Stopped : PlayerState
+
+  /** Getting ready, or downloading what the recitation needs. */
+  data class Loading(val percent: Int? = null) : PlayerState
+  data class Active(val isPlaying: Boolean, val repeat: Int, val speed: Float) : PlayerState
+}
+
+/** Recitation for the TV reader, played by the phone app's own service. */
+class TvPlayer @Inject constructor(
+  private val presenter: AudioPresenter,
+  internal val statusRepository: AudioStatusRepository,
+  private val qariManager: CurrentQariManager,
+  private val downloads: DownloadInfoStreams,
+  private val audioUtils: AudioUtils,
+  private val quranInfo: QuranInfo,
+  private val settings: QuranSettings
+) : AudioPresenterScreen {
+  private lateinit var context: Context
+  private var onStarting: () -> Unit = {}
+  private val loading = MutableStateFlow<PlayerState.Loading?>(null)
+  private var isWaitingForDownload = false
+
+  val state: Flow<PlayerState> = combine(statusRepository.audioPlaybackFlow, loading) { status, loading ->
+    when {
+      loading != null -> loading
+      status !is AudioStatus.Playback -> PlayerState.Stopped
+      status.playbackStatus == PlaybackStatus.PREPARING -> PlayerState.Loading()
+      else -> PlayerState.Active(
+        isPlaying = status.playbackStatus == PlaybackStatus.PLAYING,
+        repeat = status.audioRequest.repeatInfo,
+        speed = status.audioRequest.playbackSpeed
+      )
+    }
+  }
+
+  val verse: Flow<SuraAyah> = statusRepository.audioPlaybackFlow
+    .filterIsInstance<AudioStatus.Playback>()
+    .map { it.currentAyah }
+
+  val currentVerse: SuraAyah? get() = playback?.currentAyah
+  val isActive: Boolean get() = playback != null
+  val isPlaying: Boolean get() = playback?.playbackStatus == PlaybackStatus.PLAYING
+
+  private val playback get() = statusRepository.audioPlaybackFlow.value as? AudioStatus.Playback
+
+  fun start(
+    context: Context,
+    scope: CoroutineScope,
+    onStarting: () -> Unit,
+    onError: (String) -> Unit
+  ) {
+    this.context = context
+    this.onStarting = onStarting
+    scope.launch {
+      statusRepository.audioPlaybackFlow.collect { if (it is AudioStatus.Playback) loading.value = null }
+    }
+    scope.launch {
+      // the service reports nothing if it can't start, and the player mustn't look busy forever
+      loading.collectLatest {
+        if (it != null && !isWaitingForDownload) {
+          delay(START_TIMEOUT_MS)
+          loading.value = null
+        }
+      }
+    }
+    scope.launch { downloads.downloadInfoStream().collect { onDownload(it, onError) } }
+  }
+
+  private fun onDownload(info: DownloadInfo, onError: (String) -> Unit) {
+    if (!isWaitingForDownload) return
+    if (info !is DownloadInfo.DownloadEvent || info.type != QuranDownloadService.DOWNLOAD_TYPE_AUDIO) return
+    when (info) {
+      is DownloadInfo.FileDownloadProgress ->
+        loading.value = PlayerState.Loading(info.progress.takeIf { it in 0..100 })
+      is DownloadInfo.DownloadBatchSuccess -> {
+        isWaitingForDownload = false
+        // plays, or downloads the next thing that's missing
+        presenter.onDownloadSuccess()
+      }
+      is DownloadInfo.DownloadBatchError -> {
+        isWaitingForDownload = false
+        loading.value = null
+        if (info.errorId != DownloadConstants.ERROR_CANCELLED) onError(context.getString(info.errorResource))
+      }
+      else -> Unit
+    }
+  }
+
+  fun bind() = presenter.bind(this)
+
+  fun unbind() = presenter.unbind(this)
+
+  fun play(from: SuraAyah, isDualPages: Boolean) {
+    val page = quranInfo.getPageFromSuraAyah(from.sura, from.ayah)
+    // two pages start with the right one
+    val firstPage = if (isDualPages) {
+      quranInfo.getPageFromPosition(quranInfo.getPositionFromPage(page, true), true)
+    } else {
+      page
+    }
+    val end = audioUtils.getLastAyahToPlay(from, firstPage, settings.preferredDownloadAmount, isDualPages) ?: return
+    presenter.play(
+      from,
+      end,
+      QariItem.fromQari(context, qariManager.currentQari()),
+      verseRepeat = playback?.audioRequest?.repeatInfo ?: 0,
+      rangeRepeat = 0,
+      enforceRange = false,
+      playbackSpeed = playback?.audioRequest?.playbackSpeed ?: 1f,
+      shouldStream = settings.shouldStream()
+    )
+  }
+
+  fun pause() = send(AudioService.ACTION_PAUSE)
+
+  fun resume() = send(AudioService.ACTION_PLAYBACK)
+
+  fun nextVerse() = send(AudioService.ACTION_SKIP)
+
+  fun previousVerse() = send(AudioService.ACTION_REWIND)
+
+  fun stop() {
+    if (isWaitingForDownload) {
+      isWaitingForDownload = false
+      context.startService(
+        Intent(context, QuranDownloadService::class.java)
+          .setAction(QuranDownloadService.ACTION_CANCEL_DOWNLOADS)
+      )
+    }
+    loading.value = null
+    if (isActive) send(AudioService.ACTION_STOP)
+  }
+
+  fun changeRepeat() = update { it.copy(repeatInfo = REPEATS.after(it.repeatInfo)) }
+
+  fun changeSpeed() = update { it.copy(playbackSpeed = SPEEDS.after(it.playbackSpeed)) }
+
+  private fun <T> List<T>.after(value: T): T = this[(indexOf(value) + 1) % size]
+
+  private fun update(change: (AudioRequest) -> AudioRequest) {
+    val request = playback?.audioRequest ?: return
+    context.startService(
+      audioUtils.getAudioIntent(context, AudioService.ACTION_UPDATE_SETTINGS)
+        .putExtra(AudioService.EXTRA_PLAY_INFO, change(request))
+    )
+  }
+
+  private fun send(action: String) {
+    context.startService(audioUtils.getAudioIntent(context, action))
+  }
+
+  override fun handlePlayback(request: AudioRequest?) {
+    loading.value = PlayerState.Loading()
+    onStarting()
+    context.startService(
+      audioUtils.getAudioIntent(context, AudioService.ACTION_PLAYBACK)
+        .putExtra(AudioService.EXTRA_PLAY_INFO, request)
+    )
+  }
+
+  /** The phone asks first when it isn't on Wi-Fi. A TV has no mobile data to save. */
+  override fun handleRequiredDownload(downloadIntent: Intent?) = proceedWithDownload(downloadIntent)
+
+  override fun proceedWithDownload(downloadIntent: Intent?) {
+    isWaitingForDownload = true
+    loading.value = PlayerState.Loading()
+    context.startService(downloadIntent)
+  }
+
+  override fun getString(resId: Int): String = context.getString(resId)
+
+  private companion object {
+    const val START_TIMEOUT_MS = 20_000L
+
+    // the same choices as the phone's player
+    val REPEATS = listOf(0, 1, 2, 3, -1)
+    val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f)
+  }
+}

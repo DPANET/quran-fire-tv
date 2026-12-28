@@ -1,0 +1,525 @@
+package com.quran.labs.androidquran.tv
+
+import android.content.Intent
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.content.IntentCompat
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.quran.data.model.SuraAyah
+import com.quran.labs.androidquran.R
+import com.quran.labs.androidquran.common.audio.model.QariItem
+import com.quran.labs.androidquran.common.audio.model.playback.AudioPathInfo
+import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
+import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
+import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
+import com.quran.labs.androidquran.service.AudioService
+import com.quran.labs.androidquran.service.QuranDownloadService
+import com.quran.labs.androidquran.ui.TranslationManagerActivity
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.TimeUnit
+
+@Config(sdk = [30])
+class TvPanelsEnglishTest : TvReaderPanelsTest() {
+  override val forward = KeyEvent.KEYCODE_DPAD_RIGHT
+  override val backward = KeyEvent.KEYCODE_DPAD_LEFT
+}
+
+@Config(sdk = [30], qualifiers = "+ar-ldrtl")
+class TvPanelsArabicTest : TvReaderPanelsTest() {
+  override val forward = KeyEvent.KEYCODE_DPAD_LEFT
+  override val backward = KeyEvent.KEYCODE_DPAD_RIGHT
+}
+
+/** What the bars look like and how the remote moves over them. Real fonts, so sizes are real too. */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class TvReaderPanelsTest : TvReaderTestBase() {
+  protected abstract val forward: Int
+  protected abstract val backward: Int
+
+  private val pager: View get() = reader.findViewById(R.id.quran_pager)
+
+  // region Moving over the bars
+
+  @Test
+  fun `the arrows reach every button of the top bar and come back`() {
+    openControls()
+    TOP_BAR.forEachIndexed { index, tag ->
+      if (index > 0) press(forward)
+      assertFocused(tag)
+    }
+    // the end is the end
+    press(forward)
+    assertFocused(TOP_BAR.last())
+    TOP_BAR.reversed().drop(1).forEach {
+      press(backward)
+      assertFocused(it)
+    }
+  }
+
+  @Test
+  fun `down goes to play, and up goes back to the same button`() {
+    openControls()
+    press(forward)
+    press(forward)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    assertFocused(TAG_PLAY)
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    assertFocused("button_bookmark")
+  }
+
+  @Test
+  fun `the arrows reach every button of the player`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertFocused(TAG_PLAY)
+    // players run left to right in Arabic too
+    PLAYER.drop(PLAYER.indexOf(TAG_PLAY) + 1).forEach {
+      press(KeyEvent.KEYCODE_DPAD_RIGHT)
+      if (it != TAG_RECITER) assertFocused(it)
+    }
+    while (!isFocused("button_stop")) press(KeyEvent.KEYCODE_DPAD_LEFT)
+    val towardsReciter = backward
+    repeat(PLAYER.size) { press(towardsReciter) }
+    assertFocused(TAG_RECITER)
+  }
+
+  @Test
+  fun `something always has the focus while the bars are open`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    assertFocused("button_stop")
+
+    // stopping takes the stop button away
+    setStatus(AudioStatus.Stopped)
+    waitFor(500)
+    compose.onNodeWithTag("button_stop").assertDoesNotExist()
+    assertFocused(TAG_PLAY)
+  }
+
+  @Test
+  fun `a recitation that ends doesn't pull the focus out of the top bar`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    assertFocused("button_suras")
+    setStatus(AudioStatus.Stopped)
+    waitFor(500)
+    assertFocused("button_suras")
+  }
+  // endregion
+
+  // region Fitting the screen
+
+  @Test
+  fun `everything fits where every tv shows it`() {
+    openControls()
+    assertFits()
+    recite(PlaybackStatus.PAUSED, repeat = -1, speed = 0.75f)
+    assertFits()
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    PLAYER.forEach {
+      if (it != TAG_PLAY) press(KeyEvent.KEYCODE_DPAD_RIGHT)
+      assertFits()
+    }
+  }
+
+  @Test
+  fun `the verse menu and the reciters fit`() {
+    open(page = 51)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertFocused("button_play_verse")
+    assertFits()
+    back()
+    back()
+    openReciters()
+    assertFits()
+  }
+
+  @Test
+  fun `the name of every sura fits`() {
+    openControls()
+    // the first sura on a page names it
+    (1..114).map { reader.quranInfo.getPageNumberForSura(it) }.distinct().filter { it % 2 == 1 }.forEach {
+      controller.newIntent(Intent().putExtra("page", it))
+      settle()
+      if (reader.panel != ReaderPanel.Controls) press(KeyEvent.KEYCODE_MENU)
+      waitFor(400)
+      assertTextFits()
+    }
+  }
+
+  @Test
+  fun `the page never moves or changes size`() {
+    open(page = 51)
+    val before = pageBounds()
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(pageBounds()).isEqualTo(before)
+    waitFor(500)
+    assertThat(pageBounds()).isEqualTo(before)
+    back()
+    waitFor(500)
+    assertThat(pageBounds()).isEqualTo(before)
+  }
+
+  @Test
+  fun `two pages are in the middle, and the ones beside them are off the screen`() {
+    open(page = 51)
+    waitFor(500)
+    val bounds = pageBounds().filter { it.right > 0 && it.left < pager.width }
+    assertThat(bounds).hasSize(1)
+    assertThat(bounds[0].left).isWithin(1).of(pager.width - bounds[0].right)
+    assertThat(bounds[0].height()).isEqualTo(pager.height)
+  }
+  // endregion
+
+  // region Animation
+
+  @Test
+  fun `the bars slide in and out`() {
+    open(page = 51)
+    waitFor(500)
+    compose.mainClock.autoAdvance = false
+    keyDownAndUp(KeyEvent.KEYCODE_DPAD_CENTER)
+    advance(112)
+    val topOnTheWay = top("reader_info")
+    val bottomOnTheWay = top("reader_controls")
+    advance(400)
+    val topAtRest = top("reader_info")
+    val bottomAtRest = top("reader_controls")
+    assertThat(topOnTheWay).isLessThan(topAtRest)
+    assertThat(bottomOnTheWay).isGreaterThan(bottomAtRest)
+
+    reader.onBackPressedDispatcher.onBackPressed()
+    advance(112)
+    assertThat(top("reader_info")).isLessThan(topAtRest)
+    advance(300)
+    compose.onNodeWithTag("reader_info").assertDoesNotExist()
+    compose.onNodeWithTag("reader_controls").assertDoesNotExist()
+  }
+
+  @Test
+  fun `the arrows turn pages while the bars are still sliding away`() {
+    open(page = 51)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    compose.mainClock.autoAdvance = false
+    reader.onBackPressedDispatcher.onBackPressed()
+    advance(48)
+    compose.onNodeWithTag("reader_controls").assertExists()
+    keyDownAndUp(KeyEvent.KEYCODE_DPAD_LEFT)
+    assertThat(reader.currentPage).isEqualTo(53)
+  }
+
+  @Test
+  fun `bars that are called back while sliding away get the focus again`() {
+    open(page = 51)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    compose.mainClock.autoAdvance = false
+    reader.onBackPressedDispatcher.onBackPressed()
+    advance(80)
+    keyDownAndUp(KeyEvent.KEYCODE_DPAD_CENTER)
+    advance(500)
+    assertFocused("button_suras")
+    compose.mainClock.autoAdvance = true
+    press(forward)
+    assertFocused("button_search")
+  }
+
+  @Test
+  fun `turning a page slides it`() {
+    open(page = 51)
+    val rest = pager.scrollX
+    reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+    val steps = (1..60).map {
+      shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS)
+      // drawing a frame does this on a TV
+      pager.computeScroll()
+      pager.scrollX
+    }
+    assertThat(steps.distinct().size).isGreaterThan(5)
+    assertThat(kotlin.math.abs(steps.last() - rest)).isEqualTo(pager.width - pager.paddingLeft)
+  }
+  // endregion
+
+  // region Recitation
+
+  @Test
+  fun `play recites from the selected verse`() {
+    open(page = 51)
+    // recites verse by verse, so there's no file of timings to download first
+    reader.qariManager.setCurrentQari(2)
+    settle()
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    val verse = reader.selectedVerse
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+    waitUntil { nextServiceAction { it.action == AudioService.ACTION_PLAYBACK } != null }
+    val request = IntentCompat.getParcelableExtra(
+      lastService!!, AudioService.EXTRA_PLAY_INFO, AudioRequest::class.java
+    )
+    assertThat(request?.start).isEqualTo(verse)
+    assertThat(request?.shouldStream).isTrue()
+    // the recitation has its own mark
+    assertThat(reader.selectedVerse).isNull()
+  }
+
+  @Test
+  fun `what a recitation needs is downloaded without a question`() {
+    open(page = 51)
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    waitUntil { nextServiceAction { it.component?.className == QuranDownloadService::class.java.name } != null }
+    compose.onNodeWithTag("button_stop").assertExists()
+    assertFocused(TAG_PLAY)
+    // stopping gives up on it
+    press(KeyEvent.KEYCODE_MEDIA_STOP)
+    waitFor(500)
+    compose.onNodeWithTag("button_stop").assertDoesNotExist()
+  }
+
+  @Test
+  fun `the play button pauses and carries on`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING)
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    assertThat(nextServiceAction { true }?.action).isEqualTo(AudioService.ACTION_PAUSE)
+    recite(PlaybackStatus.PAUSED)
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    assertThat(nextServiceAction { true }?.action).isEqualTo(AudioService.ACTION_PLAYBACK)
+    // it was already going, so nothing covers the page
+    assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+  }
+
+  @Test
+  fun `forward and rewind move by a verse`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING)
+    press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+    assertThat(nextServiceAction { true }?.action).isEqualTo(AudioService.ACTION_SKIP)
+    press(KeyEvent.KEYCODE_MEDIA_REWIND)
+    assertThat(nextServiceAction { true }?.action).isEqualTo(AudioService.ACTION_REWIND)
+    assertThat(reader.currentPage).isEqualTo(51)
+  }
+
+  @Test
+  fun `the page follows the recitation, but not away from a selected verse`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING, verse = SuraAyah(3, 40))
+    assertThat(reader.currentPage).isEqualTo(55)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    recite(PlaybackStatus.PLAYING, verse = SuraAyah(3, 100))
+    assertThat(reader.currentPage).isEqualTo(55)
+  }
+
+  @Test
+  fun `repeat and speed go through the same choices as the phone`() {
+    open(page = 51)
+    recite(PlaybackStatus.PLAYING, repeat = 3, speed = 1.5f)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    repeat(2) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(sentSettings()?.repeatInfo).isEqualTo(-1)
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(sentSettings()?.playbackSpeed).isEqualTo(0.5f)
+  }
+
+  @Test
+  fun `another reciter can be chosen, and back leaves the list`() {
+    open(page = 51)
+    openReciters()
+    val before = reader.qariManager.currentQari().id
+    assertFocused("reciter_$before")
+    back()
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+    assertFocused(TAG_RECITER)
+
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitForReciters()
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertThat(reader.qariManager.currentQari().id).isNotEqualTo(before)
+    assertFocused(TAG_RECITER)
+  }
+  // endregion
+
+  @Test
+  fun `translation opens the list of downloads when there is none yet`() {
+    openControls()
+    repeat(TOP_BAR.indexOf("button_translation")) { press(forward) }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    assertThat(shadowOf(reader).nextStartedActivity.component?.className)
+      .isEqualTo(TranslationManagerActivity::class.java.name)
+    assertThat(reader.isTranslation).isFalse()
+  }
+
+  // region Helpers
+
+  private var lastService: Intent? = null
+
+  private fun openControls() {
+    open(page = 51)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertFocused("button_suras")
+  }
+
+  private fun openReciters() {
+    if (reader.panel != ReaderPanel.Controls) press(KeyEvent.KEYCODE_MENU)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    press(backward)
+    assertFocused(TAG_RECITER)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitForReciters()
+  }
+
+  private fun waitForReciters() {
+    waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true } }
+    waitFor(500)
+  }
+
+  private fun waitUntil(condition: () -> Boolean) {
+    repeat(100) {
+      if (condition()) return
+      Thread.sleep(20)
+      settle()
+    }
+    throw AssertionError("Nothing happened")
+  }
+
+  private fun recite(
+    status: PlaybackStatus,
+    verse: SuraAyah = SuraAyah(3, 12),
+    repeat: Int = 0,
+    speed: Float = 1f
+  ) {
+    val request = AudioRequest(
+      SuraAyah(3, 10), SuraAyah(3, 200), QariItem.fromQari(reader, reader.qariManager.currentQari()),
+      repeat, 0, false, speed, true, AudioPathInfo("", "", null, listOf("mp3"))
+    )
+    setStatus(AudioStatus.Playback(verse, request, status))
+    waitFor(500)
+  }
+
+  private fun setStatus(status: AudioStatus) {
+    reader.player.statusRepository.updateAyahPlayback(status)
+    settle()
+  }
+
+  private fun nextServiceAction(matches: (Intent) -> Boolean): Intent? {
+    val application = shadowOf(context)
+    generateSequence { application.nextStartedService }.forEach { if (matches(it)) lastService = it }
+    return lastService.takeIf { it != null && matches(it) }
+  }
+
+  private fun sentSettings(): AudioRequest? =
+    nextServiceAction { it.action == AudioService.ACTION_UPDATE_SETTINGS }?.let {
+      IntentCompat.getParcelableExtra(it, AudioService.EXTRA_PLAY_INFO, AudioRequest::class.java)
+    }
+
+  private fun advance(millis: Long) {
+    repeat((millis / 16).toInt()) {
+      shadowOf(Looper.getMainLooper()).idle()
+      Snapshot.sendApplyNotifications()
+      compose.mainClock.advanceTimeByFrame()
+    }
+  }
+
+  private fun keyDownAndUp(key: Int) {
+    reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+    reader.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+  }
+
+  private fun top(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+  private fun assertFocused(tag: String) {
+    val focused = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.tag }
+    assertThat(focused).containsExactly(tag)
+  }
+
+  private fun isFocused(tag: String) =
+    compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+
+  private fun pageBounds() = pager.let { pager ->
+    (0 until (pager as android.view.ViewGroup).childCount).map {
+      val page = pager.getChildAt(it)
+      android.graphics.Rect(page.left, page.top, page.right, page.bottom).apply { offset(-pager.scrollX, 0) }
+    }
+  }
+
+  private fun assertFits() {
+    waitFor(400)
+    val density = reader.resources.displayMetrics.density
+    // the page behind can be clicked with a mouse, but isn't one of the buttons
+    val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+      .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true }
+    assertThat(buttons).isNotEmpty()
+    val texts = textNodes()
+    (buttons + texts).forEach {
+      val bounds = it.boundsInRoot
+      assertWithMessage("${it.tag} ${it.words} at $bounds").that(
+        bounds.left >= 48 * density && bounds.right <= (960 - 48) * density &&
+          bounds.top >= 27 * density && bounds.bottom <= (540 - 27) * density
+      ).isTrue()
+    }
+    buttons.forEachIndexed { index, one ->
+      buttons.drop(index + 1).forEach { other ->
+        assertWithMessage("${one.tag} and ${other.tag} overlap")
+          .that(one.boundsInRoot.overlaps(other.boundsInRoot)).isFalse()
+      }
+    }
+    assertTextFits()
+  }
+
+  private fun assertTextFits() {
+    textNodes().forEach { node ->
+      val results = mutableListOf<TextLayoutResult>()
+      node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+      val result = results.single()
+      assertWithMessage("${node.words} is cut off").that(result.isLineEllipsized(result.lineCount - 1)).isFalse()
+      assertThat(result.layoutInput.style.fontSize.value).isAtLeast(14f)
+    }
+  }
+
+  private fun textNodes() = compose.onAllNodes(
+    SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true
+  ).fetchSemanticsNodes().filter { !it.words.isNullOrEmpty() }
+
+  private val SemanticsNode.tag get() = config.getOrNull(SemanticsProperties.TestTag)
+  private val SemanticsNode.words get() = config.getOrNull(SemanticsProperties.Text)?.joinToString()
+
+  private companion object {
+    val TOP_BAR = listOf(
+      "button_suras", "button_search", "button_bookmark", "button_translation",
+      "button_view", "button_page_color", "button_settings"
+    )
+    val PLAYER = listOf(
+      "button_stop", "button_previous_verse", TAG_PLAY, "button_next_verse", "button_repeat", "button_speed"
+    )
+  }
+  // endregion
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the phone's gold highlight hides the grey text, which nobody notices during a quick tap -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#18ffffff">
+  <item android:drawable="@color/header_background" />
+</ripple>

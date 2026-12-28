@@ -6,7 +6,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ".*F[āa]ti[hḥ]ah.*"
     timeout: 30000
-- pressKey: Remote Dpad Down
+# the remote starts on the heading of the first juz
 - pressKey: Remote Dpad Down
 - pressKey: Remote Dpad Center
 - extendedWaitUntil:

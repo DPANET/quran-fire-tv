@@ -1,0 +1,506 @@
+package com.quran.labs.androidquran.tv
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.descendants
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
+import androidx.preference.PreferenceManager
+import androidx.preference.children
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.viewpager.widget.ViewPager
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.quran.labs.androidquran.AboutUsActivity
+import com.quran.labs.androidquran.HelpActivity
+import com.quran.labs.androidquran.QuranPreferenceActivity
+import com.quran.labs.androidquran.R
+import com.quran.labs.androidquran.SearchActivity
+import com.quran.labs.androidquran.base.TestApplication
+import com.quran.labs.androidquran.dao.translation.Translation
+import com.quran.labs.androidquran.dao.translation.TranslationHeader
+import com.quran.labs.androidquran.dao.translation.TranslationItem
+import com.quran.labs.androidquran.data.Constants
+import com.quran.labs.androidquran.pageselect.PageSelectActivity
+import com.quran.labs.androidquran.ui.QuranActivity
+import com.quran.labs.androidquran.ui.TranslationManagerActivity
+import com.quran.labs.androidquran.ui.adapter.TranslationsAdapter
+import com.quran.labs.androidquran.util.QuranSettings
+import com.quran.mobile.feature.downloadmanager.AudioManagerActivity
+import com.quran.mobile.feature.downloadmanager.SheikhAudioDownloadsActivity
+import com.quran.mobile.feature.pagetheme.R as PageThemeR
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
+
+class TvScreensEnglishTest : TvScreensTest()
+
+@Config(qualifiers = "+ar-ldrtl")
+class TvScreensArabicTest : TvScreensTest()
+
+/** Uses the phone's screens on a TV with the arrows of its remote, as people do outside the reader. */
+@Config(
+  application = TestApplication::class,
+  qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad",
+  sdk = [30]
+)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@RunWith(RobolectricTestRunner::class)
+abstract class TvScreensTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
+  protected val context = ApplicationProvider.getApplicationContext<TestApplication>()
+  private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+  private val screens = TvScreens()
+  private var controller: ActivityController<out Activity>? = null
+  private val activity: Activity get() = controller!!.get()
+
+  /** The dialog on top, if there is one, else the screen. */
+  private val root: ViewGroup
+    get() = (ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window ?: activity.window).decorView as ViewGroup
+
+  @Before
+  fun setUp() {
+    InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    shadowOf(context.packageManager).setSystemFeature("android.hardware.touchscreen", false)
+    // the pages have spinners, which never stop
+    compose.mainClock.autoAdvance = false
+    prefs.edit().clear().commit()
+    TvDefaults.apply(prefs)
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+    context.registerActivityLifecycleCallbacks(screens)
+  }
+
+  @After
+  fun tearDown() {
+    ShadowDialog.getLatestDialog()?.dismiss()
+    controller?.close()
+    context.unregisterActivityLifecycleCallbacks(screens)
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
+    QuranSettings.setInstance(null)
+  }
+
+  // region Lists of suras, juz' and bookmarks
+
+  @Test
+  fun `the remote starts on the list, and select opens the reader`() {
+    openLists()
+    assertOnRowOf(R.id.recycler_view)
+    press(DOWN, times = 3)
+    assertOnRowOf(R.id.recycler_view)
+    assertFocusShows()
+    focused().performClick()
+    assertThat(shadowOf(activity).nextStartedActivity.component?.className).endsWith(".PagerActivity")
+  }
+
+  @Test
+  fun `right and left go through the lists, and an empty list leaves the remote on its tab`() {
+    openLists()
+    val pager = activity.findViewById<ViewPager>(R.id.index_pager)
+    val towardsNext = if (pager.currentItem == 0) RIGHT else LEFT
+    val start = pager.currentItem
+    val step = if (towardsNext == RIGHT) 1 else -1
+    repeat(3) {
+      press(towardsNext)
+      assertThat(pager.currentItem).isEqualTo(start + (it + 1) * step)
+      assertFocusShows()
+    }
+    val tabs = activity.findViewById<ViewGroup>(R.id.indicator).getChildAt(0) as ViewGroup
+    assertThat(focused()).isSameInstanceAs(tabs.getChildAt(pager.currentItem))
+    press(DOWN)
+    assertFocusShows()
+  }
+
+  @Test
+  fun `up goes to the tab that's open, and moving along the tabs opens them`() {
+    openLists()
+    val pager = activity.findViewById<ViewPager>(R.id.index_pager)
+    val tabs = activity.findViewById<ViewGroup>(R.id.indicator).getChildAt(0) as ViewGroup
+    val step = if (pager.currentItem == 0) 1 else -1
+    press(if (step == 1) RIGHT else LEFT)
+    press(UP)
+    val open = pager.currentItem
+    assertThat(focused()).isSameInstanceAs(tabs.getChildAt(open))
+    press(if (step == 1) RIGHT else LEFT)
+    assertThat(pager.currentItem).isEqualTo(open + step)
+    assertThat(focused()).isSameInstanceAs(tabs.getChildAt(open + step))
+    press(if (step == 1) LEFT else RIGHT)
+    assertThat(pager.currentItem).isEqualTo(open)
+    press(DOWN)
+    assertOnRowOf(R.id.recycler_view)
+    assertFocusShows()
+  }
+
+  @Test
+  fun `up from the list reaches the tabs and then every button at the top`() {
+    openLists()
+    press(UP)
+    assertThat(focused().isInside(R.id.indicator)).isTrue()
+    press(UP)
+    val seen = mutableSetOf(focused())
+    listOf(RIGHT, LEFT).forEach { key ->
+      repeat(4) {
+        press(key)
+        if (focused().isInside(R.id.toolbar)) seen += focused()
+      }
+      press(UP)
+    }
+    val toolbar = activity.findViewById<ViewGroup>(R.id.toolbar)
+    assertThat(seen).containsAtLeastElementsIn(toolbar.descendants.filter { it.isClickable && it.isShown }.toList())
+  }
+
+  @Test
+  fun `the menu has nothing that needs a phone`() {
+    openLists()
+    val menu = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu
+    assertThat(menu.findItem(R.id.other_apps).isVisible).isFalse()
+    assertThat(menu.findItem(R.id.notes_share_all).isVisible).isFalse()
+    assertThat(menu.findItem(R.id.settings).isVisible).isTrue()
+    assertThat(menu.findItem(R.id.jump).isVisible).isTrue()
+  }
+
+  @Test
+  fun `every part of the jump dialog can be reached`() {
+    openLists()
+    (activity as QuranActivity).findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+      .menu.performIdentifierAction(R.id.jump, 0)
+    settle(500)
+    val dialog = root
+    val wanted = listOf(R.id.page_number, R.id.sura_spinner, R.id.ayah_spinner, android.R.id.button1)
+      .map { dialog.findViewById<View>(it) }
+    val seen = mutableSetOf<View>()
+    // the first press only takes the cursor to the end of the sura's name
+    val forward = if (dialog.layoutDirection == View.LAYOUT_DIRECTION_RTL) LEFT else RIGHT
+    listOf(UP, UP, UP, DOWN, forward, forward, forward, DOWN, DOWN).forEach {
+      press(it)
+      seen += focused()
+    }
+    assertThat(seen).containsAtLeastElementsIn(wanted)
+  }
+
+  // endregion
+
+  // region Settings
+
+  @Test
+  fun `every setting can be reached, and those for phones are gone`() {
+    open<QuranPreferenceActivity>()
+    assertFocusShows()
+    val titles = mutableListOf(focusedText())
+    repeat(30) {
+      press(DOWN)
+      assertFocusShows()
+      titles += focusedText()
+    }
+    val fragment = preferences()
+    val wanted = fragment.preferenceScreen.all().filter { it !is PreferenceGroup && it.isShown }
+    assertThat(titles.distinct()).containsExactlyElementsIn(wanted.map { it.title.toString() }).inOrder()
+    listOf(
+      Constants.PREF_LOCK_ORIENTATION, Constants.PREF_LANDSCAPE_ORIENTATION,
+      Constants.PREF_USE_VOLUME_KEY_NAV, "key_prefs_advanced"
+    ).forEach { key -> assertWithMessage(key).that(wanted.map { it.key }).doesNotContain(key) }
+  }
+
+  @Test
+  fun `left and right change the text size, and it's saved`() {
+    open<QuranPreferenceActivity>()
+    goTo(R.string.prefs_translation_text_title)
+    val larger = if (activity.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) LEFT else RIGHT
+    press(larger, times = 3)
+    assertThat(prefs.getInt(Constants.PREF_TRANSLATION_TEXT_SIZE, 0)).isEqualTo(23)
+    press(if (larger == RIGHT) LEFT else RIGHT)
+    assertThat(prefs.getInt(Constants.PREF_TRANSLATION_TEXT_SIZE, 0)).isEqualTo(22)
+    assertThat(focusedText()).isEqualTo(activity.getString(R.string.prefs_translation_text_title))
+  }
+
+  @Test
+  fun `the direction of the pages can be changed`() {
+    open<QuranPreferenceActivity>()
+    goTo(R.string.tv_left_is_next)
+    assertThat(focused().let { it as ViewGroup }.descendants.filterIsInstance<CheckBox>().single().isChecked).isTrue()
+    focused().performClick()
+    settle(300)
+    assertThat(prefs.getBoolean(TvDefaults.PREF_LEFT_IS_NEXT, true)).isFalse()
+  }
+
+  @Test
+  fun `the remote can be seen in every part of the page colours`() {
+    open<QuranPreferenceActivity>()
+    goTo(PageThemeR.string.prefs_page_theme_title)
+    focused().performClick()
+    settle(500)
+    activity.window.callback.onWindowFocusChanged(false)
+    settle(500)
+    assertThat(root).isNotSameInstanceAs(activity.window.decorView)
+    val seen = listOf(DOWN, UP, RIGHT, RIGHT, RIGHT, LEFT, LEFT, LEFT, LEFT, LEFT, UP).map {
+      press(it)
+      assertFocusShows(isSafe = false)
+      focusedText()
+    }
+    assertThat(seen.distinct().size).isAtLeast(4)
+  }
+
+  @Test
+  fun `a choice in a dialog shows where the remote is`() {
+    open<QuranPreferenceActivity>()
+    goTo(R.string.prefs_download_amount_title)
+    focused().performClick()
+    settle(500)
+    assertThat(ShadowDialog.getLatestDialog().isShowing).isTrue()
+    press(DOWN)
+    assertFocusShows(isSafe = false)
+  }
+
+  // endregion
+
+  // region Other pages
+
+  @Test
+  fun `the reciters' pages can be used, in the app's own colours`() {
+    open<AudioManagerActivity>()
+    assertThat(activity.resources.configuration.isNightModeActive).isTrue()
+    press(DOWN)
+    val first = focusedText()
+    press(DOWN)
+    assertThat(focusedText()).isNotEqualTo(first)
+    assertFocusShows()
+
+    controller!!.close()
+    open<SheikhAudioDownloadsActivity>("SheikhAudioDownloadsActivity.extra_qari_id" to 0)
+    val seen = (1..20).map {
+      press(DOWN)
+      assertFocusShows()
+      focusedText()
+    }
+    assertThat(seen).containsNoDuplicates()
+  }
+
+  @Test
+  fun `the list of translations can be used, though it comes late`() {
+    open<TranslationManagerActivity>()
+    val list = activity.findViewById<RecyclerView>(R.id.translation_recycler)
+    val rows = (1..12).map {
+      TranslationItem(Translation(it, 5, 1, "Translation $it", "", "t$it.db", "", "", "en", "Someone $it"))
+    }
+    (list.adapter as TranslationsAdapter).setTranslations(listOf(TranslationHeader("Available")) + rows)
+    list.adapter!!.notifyDataSetChanged()
+    settle(100)
+    assertOnRowOf(R.id.translation_recycler)
+    assertThat(focusedText()).isEqualTo("Translation 1")
+    press(DOWN, times = 11)
+    assertThat(focusedText()).isEqualTo("Translation 12")
+    assertFocusShows()
+  }
+
+  @Test
+  fun `the results of a search get the focus`() {
+    open<SearchActivity>("query" to "baqara", action = Intent.ACTION_SEARCH)
+    settle(500)
+    assertThat(focused().id).isEqualTo(R.id.results_list)
+    assertFocusShows()
+  }
+
+  @Test
+  fun `the search page starts in its text field`() {
+    open<SearchActivity>()
+    assertThat(focused()).isInstanceOf(android.widget.EditText::class.java)
+    assertFocusShows()
+  }
+
+  @Test
+  fun `help is about the remote, and the arrows scroll it`() {
+    open<HelpActivity>()
+    assertThat(activity.findViewById<TextView>(R.id.txtHelp).text.length).isGreaterThan(300)
+    assertThat(activity.findViewById<View>(R.id.email_us).isShown).isFalse()
+    val scroll = activity.findViewById<ScrollView>(R.id.scroll_view)
+    assertThat(focused()).isSameInstanceAs(scroll)
+    press(DOWN)
+    assertThat(scroll.scrollY).isGreaterThan(0)
+  }
+
+  @Test
+  fun `the credits can be read, and open nothing`() {
+    open<AboutUsActivity>()
+    press(DOWN, times = 5)
+    assertFocusShows()
+    assertThat(preferences().preferenceScreen.all().mapNotNull { it.intent }).isEmpty()
+  }
+
+  @Test
+  fun `right and left show the kinds of pages`() {
+    open<PageSelectActivity>()
+    val pager = activity.findViewById<ViewPager>(R.id.pager)
+    val start = pager.currentItem
+    press(RIGHT)
+    assertThat(pager.currentItem).isNotEqualTo(start)
+    assertFocusShows()
+    // the button that would be pressed belongs to the page that's shown
+    val onScreen = Rect().also(focused()::getGlobalVisibleRect)
+    assertThat(onScreen.width()).isEqualTo(focused().width)
+  }
+
+  @Test
+  fun `no text is too small for a TV`() {
+    listOf(
+      QuranActivity::class.java, QuranPreferenceActivity::class.java, AboutUsActivity::class.java, HelpActivity::class.java
+    ).forEach { screen ->
+      controller?.close()
+      open(screen, Intent(context, screen))
+      val density = activity.resources.displayMetrics.density
+      root.descendants.filterIsInstance<TextView>().filter { it.isShown && it.text.isNotBlank() }.forEach {
+        assertWithMessage("$screen: ${it.text}").that(it.textSize / density).isAtLeast(14f)
+      }
+    }
+  }
+
+  // endregion
+
+  // region Helpers
+
+  private inline fun <reified T : Activity> open(vararg extras: Pair<String, Any>, action: String? = null) =
+    open(T::class.java, Intent(context, T::class.java).setAction(action).apply {
+      extras.forEach { (name, value) -> if (value is Int) putExtra(name, value) else putExtra(name, value.toString()) }
+    })
+
+  private fun open(screen: Class<out Activity>, intent: Intent) {
+    controller = Robolectric.buildActivity(screen, intent).setup()
+    settle(500)
+    // the lists are read by other threads
+    repeat(10) {
+      Thread.sleep(20)
+      settle(100)
+    }
+    if (root.findFocus() == null) root.restoreDefaultFocus()
+    settle(100)
+  }
+
+  /** The suras are read by another thread. */
+  private fun openLists() {
+    open<QuranActivity>()
+    // the simulator has no old bookmarks, but says that every file exists, so the app says it can't read them
+    waitUntil { ShadowDialog.getLatestDialog() != null }
+    (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+    // the same message has buttons on the bookmarks tab, and right would go through those first
+    val migrator = (activity as QuranActivity).legacyBookmarksMigrator
+    @Suppress("UNCHECKED_CAST")
+    (ReflectionHelpers.getField<Any>(migrator, "lastFailure") as MutableStateFlow<Any?>).value = null
+    waitUntil { (focused().parent as? View)?.id == R.id.recycler_view }
+  }
+
+  private fun waitUntil(isReady: () -> Boolean) {
+    repeat(100) {
+      if (isReady()) return
+      Thread.sleep(20)
+      settle(50)
+    }
+    error("waited too long, on ${focused()}")
+  }
+
+  private fun press(key: Int, times: Int = 1) = repeat(times) {
+    val isHandled = root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+    if (!isHandled) moveFocus(key)
+    root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    settle(600)
+  }
+
+  /** What Android does with an arrow that no view wanted. */
+  private fun moveFocus(key: Int) {
+    val direction = when (key) {
+      UP -> View.FOCUS_UP
+      DOWN -> View.FOCUS_DOWN
+      LEFT -> View.FOCUS_LEFT
+      else -> View.FOCUS_RIGHT
+    }
+    val from = focused()
+    val next = from.focusSearch(direction)?.takeIf { it !== from } ?: return
+    val rect = Rect()
+    from.getFocusedRect(rect)
+    root.offsetDescendantRectToMyCoords(from, rect)
+    root.offsetRectIntoDescendantCoords(next, rect)
+    next.requestFocus(direction, rect)
+  }
+
+  private fun settle(millis: Long) = repeat((millis / 50).toInt()) {
+    shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+    compose.mainClock.advanceTimeBy(50)
+    root.descendants.filter { it is ViewPager || it is ScrollView }.forEach(View::computeScroll)
+    root.viewTreeObserver.dispatchOnPreDraw()
+  }
+
+  private fun focused(): View = checkNotNull(root.findFocus()) { "nothing has the focus" }
+
+  private fun focusedText(): String {
+    val view = focused()
+    if (view.javaClass.simpleName != "AndroidComposeView") {
+      return (view as? ViewGroup)?.descendants.orEmpty().plus(view).filterIsInstance<TextView>()
+        .first { it.isShown && it.text.isNotBlank() && it.id != R.id.suraNumber }.text.toString()
+    }
+    val node = compose.onAllNodes(isFocused()).fetchSemanticsNodes().single()
+    return node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString() + "#${node.id}"
+  }
+
+  /** There's a frame around what has the focus, all of it where no TV cuts it off. */
+  private fun assertFocusShows(isSafe: Boolean = true) {
+    root.viewTreeObserver.dispatchOnPreDraw()
+    val frame = checkNotNull(FocusFrame.of(root)) { "no frame" }.bounds
+    assertWithMessage("frame around ${focused()}").that(frame.isEmpty).isFalse()
+    if (isSafe) assertWithMessage("safe area around $frame").that(SAFE_AREA.contains(frame)).isTrue()
+  }
+
+  private fun assertOnRowOf(list: Int) = assertThat((focused().parent as View).id).isEqualTo(list)
+
+  private fun View.isInside(id: Int) = generateSequence(parent) { it.parent }.any { (it as? View)?.id == id }
+
+  private fun goTo(title: Int) {
+    repeat(30) {
+      if (focusedText() == activity.getString(title)) return
+      press(DOWN)
+    }
+    error("couldn't reach ${activity.getString(title)}")
+  }
+
+  private fun preferences() = (activity as androidx.fragment.app.FragmentActivity).supportFragmentManager
+    .fragments.filterIsInstance<PreferenceFragmentCompat>().single()
+
+  private fun PreferenceGroup.all(): List<Preference> =
+    children.toList().flatMap { if (it is PreferenceGroup) listOf(it) + it.all() else listOf(it) }
+
+  // endregion
+
+  private companion object {
+    const val UP = KeyEvent.KEYCODE_DPAD_UP
+    const val DOWN = KeyEvent.KEYCODE_DPAD_DOWN
+    const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
+    const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
+    val SAFE_AREA = Rect(96, 54, 1824, 1026)
+  }
+}

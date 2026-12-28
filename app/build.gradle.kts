@@ -307,6 +307,8 @@ dependencies {
 
   implementation(libs.okhttp)
 
+  add("madaniTvImplementation", libs.kotlinx.collections.immutable)
+
   implementation(libs.moshi)
   ksp(libs.moshi.codegen)
 

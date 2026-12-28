@@ -6,6 +6,7 @@ import android.view.KeyEvent
 data class ReaderKeyState(
   val isPanelOpen: Boolean = false,
   val hasSelection: Boolean = false,
+  val isRecitationOn: Boolean = false,
   val isLeftNext: Boolean = true
 )
 
@@ -14,6 +15,7 @@ enum class ReaderAction {
   NEXT_VERSE, PREVIOUS_VERSE,
   NEXT_SURA, PREVIOUS_SURA,
   SHOW_CONTROLS, SHOW_VERSE_MENU, CLOSE_PANEL,
+  PLAY_OR_PAUSE, PLAY, PAUSE, STOP, NEXT_RECITED_VERSE, PREVIOUS_RECITED_VERSE,
 
   /** The key does nothing here, and must not reach a view that nobody can see. */
   IGNORE
@@ -55,6 +57,17 @@ fun readerActionFor(keyCode: Int, state: ReaderKeyState): ReaderAction? = when (
     state.hasSelection -> ReaderAction.SHOW_VERSE_MENU
     else -> ReaderAction.SHOW_CONTROLS
   }
+
+  KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> ReaderAction.PLAY_OR_PAUSE
+  KeyEvent.KEYCODE_MEDIA_PLAY -> ReaderAction.PLAY
+  KeyEvent.KEYCODE_MEDIA_PAUSE -> ReaderAction.PAUSE
+  KeyEvent.KEYCODE_MEDIA_STOP -> ReaderAction.STOP
+
+  KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_NEXT ->
+    if (state.isRecitationOn) ReaderAction.NEXT_RECITED_VERSE else ReaderAction.IGNORE
+
+  KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_PREVIOUS ->
+    if (state.isRecitationOn) ReaderAction.PREVIOUS_RECITED_VERSE else ReaderAction.IGNORE
 
   else -> null
 }

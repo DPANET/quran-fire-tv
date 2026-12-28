@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="tv_around_light_pages">#E9E3D6</color>
+  <color name="tv_focus_on_dark">#EAF2F5</color>
+  <color name="tv_focus_on_light">#12577A</color>
+</resources>

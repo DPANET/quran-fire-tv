@@ -1,7 +1,21 @@
 package com.quran.labs.androidquran.tv
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -9,47 +23,143 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quran.labs.androidquran.R
+import com.quran.labs.androidquran.common.audio.model.QariItem
+import com.quran.labs.androidquran.common.ui.core.QuranIcons
+import com.quran.mobile.common.ui.core.R as CoreR
+import com.quran.mobile.feature.audiobar.R as AudioBarR
+import com.quran.mobile.feature.qarilist.R as QariListR
 
-/** A button in a panel. [tag] is the fixed name that the remote tests look for. */
-data class PanelButton(val tag: String, val label: String, val onClick: () -> Unit)
+/** A button with its name under its icon. [tag] is the fixed name that the remote tests look for. */
+data class PanelButton(
+  val tag: String,
+  val label: String,
+  val icon: PanelIcon,
+  val onClick: () -> Unit
+)
+
+sealed interface PanelIcon {
+  data class Vector(val image: ImageVector) : PanelIcon
+  data class Resource(val id: Int) : PanelIcon
+}
 
 sealed interface ReaderPanel {
   data object None : ReaderPanel
+
+  /** The bars above and below the page. */
   data object Controls : ReaderPanel
-  data class VerseMenu(val title: String) : ReaderPanel
+  data object Reciters : ReaderPanel
+
+  /** [isAtTop] keeps the menu off a verse that's low on the page. */
+  data class VerseMenu(val title: String, val isAtTop: Boolean = false) : ReaderPanel
 }
 
-private val PanelColor = Color(0xF2162023)
-private val ButtonColor = Color(0xFF2A383D)
-private val FocusedColor = Color(0xFFF2F5F5)
+class PlayerActions(
+  val playOrPause: () -> Unit = {},
+  val stop: () -> Unit = {},
+  val previousVerse: () -> Unit = {},
+  val nextVerse: () -> Unit = {},
+  val changeRepeat: () -> Unit = {},
+  val changeSpeed: () -> Unit = {},
+  val showReciters: () -> Unit = {},
+  val chooseReciter: (QariItem) -> Unit = {}
+)
+
+const val TAG_PLAY = "button_play"
+const val TAG_RECITER = "button_reciter"
+private const val TAG_STOP = "button_stop"
+private const val TAG_PREVIOUS = "button_previous_verse"
+
+private val PanelColor = Color(0xFA171E25)
+// lets the verses show faintly through the bars, and still leaves the names on them easy to read
+private val BarColor = PanelColor.copy(alpha = 0.8f)
+private val TextColor = Color(0xFFEEF2F4)
+private val SecondaryTextColor = Color(0xFFB9C5CC)
+private val FocusedColor = Color(0xFFEAF2F5)
+private val FocusedTextColor = Color(0xFF12181D)
+
+private val PanelShape = RoundedCornerShape(13.dp)
+private val ButtonShape = RoundedCornerShape(8.dp)
+
+// what the bars add to the safe area around their buttons, which are what must never be cut off
+private val PanelMargin = 30.dp
+private val PanelPadding = 18.dp
+
+private const val ENTER_MS = 260
+private const val EXIT_MS = 180
+private const val FOCUS_MS = 120
+
+private val slideFromTop = slideInVertically(tween(ENTER_MS, easing = LinearOutSlowInEasing)) { -it } +
+  fadeIn(tween(ENTER_MS))
+private val slideToTop = slideOutVertically(tween(EXIT_MS, easing = FastOutLinearInEasing)) { -it } +
+  fadeOut(tween(EXIT_MS))
+private val slideFromBottom = slideInVertically(tween(ENTER_MS, easing = LinearOutSlowInEasing)) { it } +
+  fadeIn(tween(ENTER_MS))
+private val slideToBottom = slideOutVertically(tween(EXIT_MS, easing = FastOutLinearInEasing)) { it } +
+  fadeOut(tween(EXIT_MS))
 
 /**
- * Draws over the page. A closed panel isn't composed at all, so the remote can't land on it.
+ * Floats over the page, which never moves or changes size.
+ *
+ * A closed panel can't take the focus, not even while it's still sliding away, and then isn't
+ * composed at all. So the remote can't land on something that nobody can see.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -58,95 +168,493 @@ fun ReaderPanels(
   title: String,
   subtitle: String,
   message: String?,
-  buttons: List<PanelButton>
+  controls: List<PanelButton>,
+  verseButtons: List<PanelButton>,
+  player: PlayerState,
+  reciter: String,
+  reciters: List<QariItem>,
+  reciterId: Int,
+  actions: PlayerActions,
+  firstFocus: String
 ) {
   Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
-    if (panel is ReaderPanel.Controls) {
-      Row(
-        modifier = Modifier
-          .align(Alignment.TopCenter)
-          .fillMaxWidth()
-          .background(PanelColor)
-          .padding(start = 48.dp, end = 48.dp, top = 27.dp, bottom = 12.dp)
-          .testTag("reader_info"),
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        Text(title, color = Color.White, fontSize = 20.sp)
-        Text(subtitle, color = Color.White, fontSize = 18.sp)
-      }
+    val isControls = panel is ReaderPanel.Controls
+    val requesters = remember { mutableMapOf<String, FocusRequester>() }
+    fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
+
+    Panel(isControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
+      TopBar(title, subtitle, controls, isControls, firstFocus, ::requester)
+    }
+    Panel(isControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
+      PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester)
+      InitialFocus(isControls) { requester(firstFocus) }
     }
 
-    if (panel !is ReaderPanel.None) {
-      Column(
-        modifier = Modifier
-          .align(Alignment.BottomCenter)
-          .fillMaxWidth()
-          .background(PanelColor)
-          .padding(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 27.dp)
-          .testTag(if (panel is ReaderPanel.Controls) "reader_controls" else "verse_menu"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-      ) {
-        if (panel is ReaderPanel.VerseMenu) {
-          Text(panel.title, color = Color.White, fontSize = 20.sp)
-        }
-        ButtonRow(buttons)
-      }
-    } else if (message != null) {
-      Text(
-        text = message,
-        color = Color.White,
-        fontSize = 18.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-          .align(Alignment.BottomCenter)
-          .padding(horizontal = 48.dp, vertical = 27.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(PanelColor)
-          .padding(horizontal = 20.dp, vertical = 12.dp)
-          .testTag("reader_message")
-      )
+    // kept so that the menu still has its text while it slides away
+    var menu by remember { mutableStateOf(ReaderPanel.VerseMenu("")) }
+    if (panel is ReaderPanel.VerseMenu) menu = panel
+    val isMenu = panel is ReaderPanel.VerseMenu
+    Panel(
+      isMenu,
+      if (menu.isAtTop) slideFromTop else slideFromBottom,
+      if (menu.isAtTop) slideToTop else slideToBottom,
+      Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
+    ) {
+      VerseMenu(menu, verseButtons, isMenu, ::requester)
+      InitialFocus(isMenu) { requester(verseButtons.first().tag) }
+    }
+
+    val isReciters = panel is ReaderPanel.Reciters
+    val towardsStart = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
+    Panel(
+      isReciters,
+      slideInHorizontally(tween(ENTER_MS, easing = LinearOutSlowInEasing)) { it * towardsStart } +
+        fadeIn(tween(ENTER_MS)),
+      slideOutHorizontally(tween(EXIT_MS, easing = FastOutLinearInEasing)) { it * towardsStart } +
+        fadeOut(tween(EXIT_MS)),
+      Modifier.align(Alignment.CenterStart)
+    ) {
+      ReciterList(reciters, reciterId, isReciters, actions.chooseReciter)
+    }
+
+    Message(message, isControls, Modifier.align(Alignment.BottomCenter))
+  }
+}
+
+@Composable
+private fun Panel(
+  isOpen: Boolean,
+  enter: EnterTransition,
+  exit: ExitTransition,
+  modifier: Modifier,
+  content: @Composable () -> Unit
+) {
+  AnimatedVisibility(isOpen, modifier, enter, exit) { content() }
+}
+
+/** Runs again if a panel is reopened while it's still sliding away. */
+@Composable
+private fun InitialFocus(isOpen: Boolean, requester: () -> FocusRequester) {
+  LaunchedEffect(isOpen) {
+    if (isOpen) {
+      // a panel that's closing gives up the focus first, which would otherwise take it from this one
+      withFrameNanos { }
+      requester().requestFocus()
     }
   }
 }
 
 @Composable
-private fun ButtonRow(buttons: List<PanelButton>) {
-  val first = remember { FocusRequester() }
+private fun TopBar(
+  title: String,
+  subtitle: String,
+  buttons: List<PanelButton>,
+  isOpen: Boolean,
+  firstFocus: String,
+  requester: (String) -> FocusRequester
+) {
   Row(
-    modifier = Modifier.focusGroup(),
+    modifier = Modifier
+      .padding(start = PanelMargin, end = PanelMargin, top = 12.dp)
+      .fillMaxWidth()
+      .height(74.dp)
+      .background(BarColor, PanelShape)
+      .padding(start = PanelPadding, end = PanelPadding, top = 15.dp, bottom = 5.dp)
+      .testTag("reader_info"),
+    verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    buttons.forEachIndexed { index, button ->
-      TvButton(button, if (index == 0) Modifier.focusRequester(first) else Modifier)
+    Column(Modifier.weight(1f)) {
+      Label(title, 19, weight = FontWeight.SemiBold)
+      Label(subtitle, 14.5, SecondaryTextColor)
     }
+    ButtonRow(buttons, isOpen, firstFocus, requester)
   }
-  LaunchedEffect(Unit) { first.requestFocus() }
 }
 
 @Composable
-private fun TvButton(button: PanelButton, modifier: Modifier = Modifier) {
+private fun VerseMenu(
+  menu: ReaderPanel.VerseMenu,
+  buttons: List<PanelButton>,
+  isOpen: Boolean,
+  requester: (String) -> FocusRequester
+) {
+  Row(
+    modifier = Modifier
+      .padding(horizontal = PanelMargin)
+      .padding(top = if (menu.isAtTop) 12.dp else 0.dp, bottom = if (menu.isAtTop) 0.dp else 12.dp)
+      .widthIn(max = 620.dp)
+      .height(84.dp)
+      .background(BarColor, PanelShape)
+      .padding(horizontal = PanelPadding, vertical = 15.dp)
+      .testTag("verse_menu"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(20.dp)
+  ) {
+    Label(menu.title, 19, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false))
+    ButtonRow(buttons, isOpen, buttons.first().tag, requester)
+  }
+}
+
+@Composable
+private fun ButtonRow(
+  buttons: List<PanelButton>,
+  isOpen: Boolean,
+  firstFocus: String,
+  requester: (String) -> FocusRequester
+) {
+  // coming back from the other bar returns to the button that was left, and until one was left a row
+  // sends any focus, even one meant for another of its buttons, to its first
+  val first = buttons.firstOrNull { it.tag == firstFocus } ?: buttons.first()
+  Row(
+    modifier = Modifier.focusRestorer(requester(first.tag)).focusGroup(),
+    horizontalArrangement = Arrangement.spacedBy(4.dp)
+  ) {
+    buttons.forEach { button ->
+      FocusButton(
+        tag = button.tag,
+        isOpen = isOpen,
+        onClick = button.onClick,
+        shape = ButtonShape,
+        modifier = Modifier.height(54.dp).widthIn(min = 66.dp).focusRequester(requester(button.tag)),
+        padding = PaddingValues(horizontal = 8.dp)
+      ) { color, scale ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Icon(button.icon.painter(), null, Modifier.size(23.dp).scale(scale), color)
+          Label(button.label, 14, color)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PlayerBar(
+  player: PlayerState,
+  reciter: String,
+  actions: PlayerActions,
+  isOpen: Boolean,
+  firstFocus: String,
+  requester: (String) -> FocusRequester
+) {
+  var focusedName by remember { mutableStateOf<String?>(null) }
+  var lastFocusedTag by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(player::class) {
+    // the button that had the focus can go away, as when the recitation is stopped
+    if (isOpen && lastFocusedTag != null && lastFocusedTag !in playerTags(player)) {
+      requester(TAG_PLAY).requestFocus()
+    }
+  }
+  Row(
+    modifier = Modifier
+      .padding(start = PanelMargin, end = PanelMargin, bottom = 15.dp)
+      .fillMaxWidth()
+      .height(64.dp)
+      .background(BarColor, PanelShape)
+      .padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp)
+      .focusRestorer(requester(if (firstFocus == TAG_RECITER) TAG_RECITER else TAG_PLAY))
+      .focusGroup()
+      .testTag("reader_controls"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)
+  ) {
+    FocusButton(
+      tag = TAG_RECITER,
+      isOpen = isOpen,
+      onClick = actions.showReciters,
+      shape = CircleShape,
+      modifier = Modifier.height(44.dp).widthIn(max = 330.dp).focusRequester(requester(TAG_RECITER)),
+      padding = PaddingValues(horizontal = 12.dp)
+    ) { color, scale ->
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+      ) {
+        Label(reciter, 18, color, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
+        Icon(rememberVectorPainter(QuranIcons.ExpandMore), null, Modifier.size(20.dp).scale(scale), color)
+      }
+    }
+
+    // the buttons have no names on them, so this names the one that's focused
+    val status = if (player is PlayerState.Loading) {
+      player.percent?.let { stringResource(R.string.tv_downloading_percent, it) }
+        ?: stringResource(CoreR.string.loading)
+    } else {
+      focusedName.orEmpty()
+    }
+    Label(
+      status, 14.5, SecondaryTextColor,
+      modifier = Modifier.weight(1f).testTag("player_status"),
+      align = TextAlign.End
+    )
+
+    // players run left to right in every language, as the phone's does
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlayerButtons(player, actions, isOpen, requester) { tag, name, isFocused ->
+          if (isFocused) {
+            focusedName = name
+            lastFocusedTag = tag
+          } else if (lastFocusedTag == tag) {
+            focusedName = null
+            lastFocusedTag = null
+          }
+        }
+      }
+    }
+  }
+}
+
+private fun playerTags(player: PlayerState): List<String> = when (player) {
+  is PlayerState.Stopped -> listOf(TAG_PLAY)
+  is PlayerState.Loading -> listOf(TAG_STOP, TAG_PLAY)
+  is PlayerState.Active ->
+    listOf(TAG_STOP, TAG_PREVIOUS, TAG_PLAY, "button_next_verse", "button_repeat", "button_speed")
+}
+
+@Composable
+private fun RowScope.PlayerButtons(
+  player: PlayerState,
+  actions: PlayerActions,
+  isOpen: Boolean,
+  requester: (String) -> FocusRequester,
+  onFocus: (String, String, Boolean) -> Unit
+) {
+  @Composable
+  fun button(
+    tag: String,
+    icon: ImageVector,
+    name: String,
+    onClick: () -> Unit,
+    value: String? = null,
+    iconSize: Dp = 26.dp
+  ) = PlayerButton(tag, icon, name, onClick, isOpen, onFocus, value, iconSize, Modifier.focusRequester(requester(tag)))
+
+  if (player !is PlayerState.Stopped) {
+    button(TAG_STOP, QuranIcons.Stop, stringResource(AudioBarR.string.audio_stop), actions.stop)
+  }
+  if (player is PlayerState.Active) {
+    button(
+      TAG_PREVIOUS, QuranIcons.FastRewind,
+      stringResource(AudioBarR.string.audio_previous_ayah), actions.previousVerse
+    )
+  }
+  // always here, so the focus stays on it when the others come and go
+  val isPlaying = player is PlayerState.Active && player.isPlaying
+  button(
+    TAG_PLAY,
+    if (isPlaying) QuranIcons.Pause else QuranIcons.PlayArrow,
+    stringResource(if (isPlaying) AudioBarR.string.audio_pause else AudioBarR.string.audio_play),
+    actions.playOrPause,
+    iconSize = 31.dp
+  )
+  if (player is PlayerState.Active) {
+    button(
+      "button_next_verse", QuranIcons.FastForward,
+      stringResource(AudioBarR.string.audio_next_ayah), actions.nextVerse
+    )
+    button(
+      "button_repeat", QuranIcons.Repeat, stringResource(AudioBarR.string.audio_repeat), actions.changeRepeat,
+      value = when (player.repeat) {
+        0 -> null
+        -1 -> stringResource(CoreR.string.infinity)
+        else -> player.repeat.toString()
+      }
+    )
+    button(
+      "button_speed", QuranIcons.Speed, stringResource(AudioBarR.string.audio_playback_speed), actions.changeSpeed,
+      value = player.speed.takeIf { it != 1f }?.toString()
+    )
+  }
+}
+
+@Composable
+private fun PlayerButton(
+  tag: String,
+  icon: ImageVector,
+  name: String,
+  onClick: () -> Unit,
+  isOpen: Boolean,
+  onFocus: (String, String, Boolean) -> Unit,
+  value: String?,
+  iconSize: Dp,
+  modifier: Modifier
+) {
+  FocusButton(
+    tag = tag,
+    isOpen = isOpen,
+    onClick = onClick,
+    shape = CircleShape,
+    modifier = modifier
+      .height(44.dp)
+      .widthIn(min = 44.dp)
+      .semantics {
+        contentDescription = name
+        value?.let { stateDescription = it }
+      },
+    padding = PaddingValues(horizontal = if (value == null) 0.dp else 10.dp),
+    onFocus = { onFocus(tag, name, it) },
+    contentKey = name
+  ) { color, scale ->
+    Row(
+      modifier = Modifier.animateContentSize(tween(FOCUS_MS)),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      Icon(rememberVectorPainter(icon), null, Modifier.size(iconSize).scale(scale), color)
+      if (value != null) Label(value, 14, color, FontWeight.SemiBold)
+    }
+  }
+}
+
+@Composable
+private fun ReciterList(
+  reciters: List<QariItem>,
+  selectedId: Int,
+  isOpen: Boolean,
+  onChoose: (QariItem) -> Unit
+) {
+  val selectedIndex = reciters.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+  val listState = rememberLazyListState()
+  val selected = remember { FocusRequester() }
+  Column(
+    modifier = Modifier
+      .padding(start = PanelMargin, top = 12.dp, bottom = 15.dp)
+      .width(380.dp)
+      .fillMaxHeight()
+      .background(PanelColor, PanelShape)
+      .padding(start = PanelPadding, end = 10.dp, top = 17.dp, bottom = 12.dp)
+      .testTag("reciter_list")
+  ) {
+    Label(
+      stringResource(QariListR.string.qarilist_select_qari), 19, weight = FontWeight.SemiBold,
+      modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+    )
+    LazyColumn(state = listState, modifier = Modifier.focusGroup()) {
+      itemsIndexed(reciters, key = { _, reciter -> reciter.id }) { index, reciter ->
+        FocusButton(
+          tag = "reciter_${reciter.id}",
+          isOpen = isOpen,
+          onClick = { onChoose(reciter) },
+          shape = ButtonShape,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .then(if (index == selectedIndex) Modifier.focusRequester(selected) else Modifier)
+            .semantics { this.selected = reciter.id == selectedId },
+          padding = PaddingValues(horizontal = 12.dp)
+        ) { color, _ ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Label(reciter.name, 17, color, modifier = Modifier.weight(1f))
+            if (reciter.id == selectedId) {
+              Icon(rememberVectorPainter(QuranIcons.Check), null, Modifier.size(22.dp), color)
+            }
+          }
+        }
+      }
+    }
+  }
+  LaunchedEffect(isOpen, reciters.isNotEmpty()) {
+    if (isOpen && reciters.isNotEmpty()) {
+      listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0))
+      withFrameNanos { }
+      selected.requestFocus()
+    }
+  }
+}
+
+@Composable
+private fun Message(message: String?, isAboveBar: Boolean, modifier: Modifier) {
+  var shown by remember { mutableStateOf("") }
+  if (message != null) shown = message
+  AnimatedVisibility(message != null, modifier, fadeIn(tween(ENTER_MS)), fadeOut(tween(EXIT_MS))) {
+    Label(
+      shown, 18,
+      maxLines = 3,
+      align = TextAlign.Center,
+      modifier = Modifier
+        .padding(horizontal = 48.dp)
+        .padding(bottom = if (isAboveBar) 92.dp else 27.dp)
+        .background(PanelColor, PanelShape)
+        .padding(horizontal = 20.dp, vertical = 12.dp)
+        .testTag("reader_message")
+    )
+  }
+}
+
+/** The focused button is the only bright thing on the panels, which shows from across a room. */
+@Composable
+private fun FocusButton(
+  tag: String,
+  isOpen: Boolean,
+  onClick: () -> Unit,
+  shape: Shape,
+  modifier: Modifier,
+  padding: PaddingValues,
+  onFocus: (Boolean) -> Unit = {},
+  contentKey: Any? = null,
+  content: @Composable (Color, Float) -> Unit
+) {
   val interactions = remember { MutableInteractionSource() }
   val isFocused by interactions.collectIsFocusedAsState()
-  val shape = RoundedCornerShape(12.dp)
-  Text(
-    text = button.label,
-    color = if (isFocused) Color.Black else Color.White,
-    fontSize = 18.sp,
-    maxLines = 1,
+  val background by animateColorAsState(
+    if (isFocused) FocusedColor else FocusedColor.copy(alpha = 0f), tween(FOCUS_MS), label = "background"
+  )
+  val color by animateColorAsState(
+    if (isFocused) FocusedTextColor else TextColor, tween(FOCUS_MS), label = "color"
+  )
+  val scale by animateFloatAsState(if (isFocused) 1.1f else 1f, tween(FOCUS_MS), label = "scale")
+  val currentOnFocus by rememberUpdatedState(onFocus)
+  LaunchedEffect(isFocused, contentKey) { currentOnFocus(isFocused) }
+  Box(
+    contentAlignment = Alignment.Center,
     modifier = modifier
+      .testTag(tag)
       // after a click with a mouse, buttons otherwise refuse the remote's focus
-      .focusProperties { canFocus = true }
-      .clip(shape)
-      .background(if (isFocused) FocusedColor else ButtonColor)
-      .border(3.dp, if (isFocused) Color(0xFF37A6B8) else Color.Transparent, shape)
+      .focusProperties { canFocus = isOpen }
+      .background(background, shape)
       .clickable(
         interactionSource = interactions,
         indication = null,
+        enabled = isOpen,
         role = Role.Button,
-        onClick = button.onClick
+        onClick = onClick
       )
-      .padding(horizontal = 20.dp, vertical = 14.dp)
-      .testTag(button.tag)
+      .padding(padding)
+  ) {
+    content(color, scale)
+  }
+}
+
+@Composable
+private fun Label(
+  text: String,
+  size: Number,
+  color: Color = TextColor,
+  weight: FontWeight = FontWeight.Normal,
+  modifier: Modifier = Modifier,
+  maxLines: Int = 1,
+  align: TextAlign = TextAlign.Unspecified
+) {
+  Text(
+    text,
+    modifier,
+    color = color,
+    fontSize = size.toFloat().sp,
+    fontWeight = weight,
+    lineHeight = (size.toFloat() * 1.3f).sp,
+    textAlign = align,
+    maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis
   )
+}
+
+@Composable
+private fun PanelIcon.painter(): Painter = when (this) {
+  is PanelIcon.Vector -> rememberVectorPainter(image)
+  is PanelIcon.Resource -> painterResource(id)
 }

@@ -2,15 +2,23 @@
 <resources>
   <string name="tv_reader_guide">اليسار واليمين لتقليب الصفحات، والأعلى والأسفل للتنقل بين الآيات، وزر الاختيار لإظهار الأدوات.</string>
   <string name="tv_view_two_pages">صفحتان</string>
-  <string name="tv_view_one_page">صفحة واحدة مكبرة</string>
+  <string name="tv_view_one_page">صفحة مكبرة</string>
   <string name="tv_page_dark">صفحة داكنة</string>
   <string name="tv_page_light">صفحة فاتحة</string>
   <string name="tv_add_page_bookmark">حفظ الصفحة</string>
   <string name="tv_remove_page_bookmark">إزالة العلامة</string>
   <string name="tv_add_verse_bookmark">حفظ الآية</string>
-  <string name="tv_left_is_next">اليسار: الصفحة التالية</string>
-  <string name="tv_left_is_previous">اليسار: الصفحة السابقة</string>
   <string name="tv_sura_list">السور</string>
   <string name="tv_close">إغلاق</string>
   <string name="tv_getting_verse_data">جارٍ تنزيل مواضع الآيات…</string>
+  <string name="tv_downloading_percent">جارٍ التنزيل… %1$d%%</string>
+  <string name="tv_show_translation">التفسير والترجمة</string>
+  <string name="tv_show_pages">صفحات المصحف</string>
+  <string name="tv_play_from_verse">استمع من هنا</string>
+  <string name="tv_getting_verse_text">جارٍ تنزيل نص الآيات…</string>
+  <string name="tv_left_is_next">اليسار للصفحة التالية</string>
+  <string name="tv_left_is_next_summary">كما تُقلب صفحات المصحف. أوقف هذا الخيار ليكون التقدم باليمين</string>
+  <string name="tv_help"><![CDATA[<b>كيف أقرأ بجهاز التحكم؟</b><br/>اليسار واليمين لتقليب الصفحات، والأعلى والأسفل للتنقل بين الآيات. زر الاختيار يظهر الشريطين في الأعلى والأسفل، وزر الرجوع يخفيهما.<br/><br/><b>كيف أستمع إلى التلاوة؟</b><br/>اضغط زر التشغيل في جهاز التحكم، أو اضغط زر الاختيار ثم اختر التشغيل في الأسفل. الاسم المجاور له لتغيير القارئ. زرا الترجيع والتقديم للآية السابقة والتالية.<br/><br/><b>كيف أقرأ التفسير أو الترجمة؟</b><br/>اضغط زر الاختيار ثم اختر التفسير والترجمة. في المرة الأولى تظهر قائمة يمكنك التنزيل منها.<br/><br/><b>كيف أحفظ علامة؟</b><br/>اضغط زر الاختيار ثم اختر حفظ الصفحة. ولحفظ آية انتقل إليها بالأعلى والأسفل ثم اضغط زر الاختيار. ولحذف علامة اضغط عليها مطولًا بزر الاختيار في قائمة العلامات.<br/><br/><b>كيف أنتقل إلى سورة أو صفحة؟</b><br/>اختر السور في صفحة القراءة. اليسار واليمين للتنقل بين قوائم السور والأجزاء والعلامات. ومن القائمة في الأعلى يمكنك الانتقال إلى أي صفحة أو آية.<br/><br/><b>كيف أكبّر الخط؟</b><br/>اضغط زر الاختيار ثم اختر صفحة مكبرة. وحجم خط الترجمة في الإعدادات.]]></string>
+  <string name="notes_empty_hint">لا يمكن إضافة الملاحظات على التلفاز بعد.</string>
+  <string name="search_key">اكتب كلمة للبحث عن الآيات التي وردت فيها</string>
 </resources>

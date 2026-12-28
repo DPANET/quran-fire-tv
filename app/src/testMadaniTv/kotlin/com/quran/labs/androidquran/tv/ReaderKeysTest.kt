@@ -62,4 +62,25 @@ class ReaderKeysTest {
       KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER
     ).forEach { assertThat(readerActionFor(it, reading)).isNull() }
   }
+
+  @Test
+  fun `the play buttons work with and without the bars`() {
+    listOf(reading, selecting, panelOpen).forEach {
+      assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, it)).isEqualTo(ReaderAction.PLAY_OR_PAUSE)
+      assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_PLAY, it)).isEqualTo(ReaderAction.PLAY)
+      assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_PAUSE, it)).isEqualTo(ReaderAction.PAUSE)
+      assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_STOP, it)).isEqualTo(ReaderAction.STOP)
+    }
+  }
+
+  @Test
+  fun `forward and rewind move the recitation, and do nothing without one`() {
+    val reciting = reading.copy(isRecitationOn = true)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, reciting))
+      .isEqualTo(ReaderAction.NEXT_RECITED_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_REWIND, reciting))
+      .isEqualTo(ReaderAction.PREVIOUS_RECITED_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, reading)).isEqualTo(ReaderAction.IGNORE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MEDIA_REWIND, reading)).isEqualTo(ReaderAction.IGNORE)
+  }
 }

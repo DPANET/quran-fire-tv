@@ -1,0 +1,22 @@
+# Suras, then the settings from the reader, and back again.
+appId: ${APP_ID}
+---
+- runFlow: ../open-reader.yaml
+- pressKey: Remote Dpad Center
+- assertVisible: { id: "button_suras", focused: true }
+- repeat:
+    times: 6
+    commands:
+      - pressKey: Remote Dpad Right
+- assertVisible: { id: "button_settings", focused: true }
+- pressKey: Remote Dpad Center
+- extendedWaitUntil: { visible: "Display Settings", timeout: 5000 }
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Down
+- takeScreenshot: settings
+- pressKey: Back
+- assertVisible: { id: ".*quran_pager" }
+- pressKey: Back
+- extendedWaitUntil: { visible: ".*F[āa]ti[hḥ]ah.*", timeout: 5000 }
+- pressKey: Remote Dpad Up
+- takeScreenshot: suras
