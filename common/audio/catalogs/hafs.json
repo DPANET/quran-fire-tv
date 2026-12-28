@@ -27,6 +27,114 @@
       "path": "2",
       "hasGaplessAlternative": false,
       "db": null
+    },
+    {
+      "id": 1001,
+      "nameResource": "qari_afasy",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Alafasy_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_afasy",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1002,
+      "nameResource": "qari_suadis",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Abdurrahmaan_As-Sudais_192kbps/",
+      "opusUrl": null,
+      "path": "everyayah_sudais",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1003,
+      "nameResource": "qari_shuraym",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Saood_ash-Shuraym_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_shuraym",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1004,
+      "nameResource": "qari_abdulbaset",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Abdul_Basit_Murattal_192kbps/",
+      "opusUrl": null,
+      "path": "everyayah_abdulbaset",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1005,
+      "nameResource": "qari_abdulbaset_mujawwad",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Abdul_Basit_Mujawwad_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_abdulbaset_mujawwad",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1006,
+      "nameResource": "qari_muaiqly",
+      "url": "https://everyayah.com/data/MaherAlMuaiqly128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_muaiqly",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1007,
+      "nameResource": "qari_saad_al_ghamdi",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Ghamadi_40kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ghamdi",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1008,
+      "nameResource": "qari_shatri",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Abu_Bakr_Ash-Shaatree_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_shatri",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1009,
+      "nameResource": "qari_ajamy_gapless",
+      "url": "https://everyayah.com/data/ahmed_ibn_ali_al_ajamy_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ajamy",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1010,
+      "nameResource": "qari_hudhayfi",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Hudhaify_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_hudhayfi",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1011,
+      "nameResource": "qari_dussary",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Yasser_Ad-Dussary_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_dussary",
+      "hasGaplessAlternative": false,
+      "db": null
+    },
+    {
+      "id": 1012,
+      "nameResource": "qari_ayyoub",
+      "url": "https://mirrors.quranicaudio.com/everyayah/Muhammad_Ayyoub_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ayyoub",
+      "hasGaplessAlternative": false,
+      "db": null
     }
   ]
 }

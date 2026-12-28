@@ -6,3 +6,4 @@ app/src/main/java/com/quran/labs/androidquran/ui/fragment/TabletFragment.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/TranslationFragment.kt
 app/src/main/java/com/quran/labs/androidquran/ui/translation/TranslationAdapter.kt
 common/mapper/imlaei/src/main/kotlin/com/quran/mobile/mapper/imlaei/data/ImlaeiUthmaniDatabaseProvider.kt
+common/audio/catalogs/hafs.json
