@@ -39,6 +39,20 @@ export ORG_GRADLE_PROJECT_KEY_PASSWORD=…
 ./gradlew :app:assembleMadaniTvRelease -PdisableFirebase
 ```
 
+## The pilot
+
+[Live App Testing](https://developer.amazon.com/docs/app-testing/live-app-testing-getting-started) gives the app to people you choose before it is public. It is free, and asks for less than the store page does.
+
+1. In the Developer Console, under "Tools & Services", then "Tester Management", add a group and its testers: the email address of each one's Amazon account, and their name. Add yourself too.
+2. Under "My Apps", choose "Add new app" and save it. Open "Live App Testing" in its side menu, then "Create new parallel test".
+3. Upload the signed APK from "Building a version", and choose Fire TV devices only. Leave out the ones with Vega OS.
+4. Fill in the title from `title.txt`, the category, the language, the content rating and the export question. Add `icon-512x512.png` and `firetv-icon-1280x720.png`. The price is free.
+5. Choose the group of testers and press "Submit Test".
+
+Testers get an email with a link. On a Fire TV with Fire OS 7 or later they can also install "Appstore Beta Hub", which lists the app. Amazon passes on no feedback, so tell them where to send theirs.
+
+For a corrected version, raise `versionCode`, build again, and choose "Add upcoming version" on the same test. When all is well, "Promote to upcoming" moves the app and its texts to the store page, where the rest of the list below is filled in.
+
 ## The first version
 
 Amazon only takes it by hand, in the Developer Console:
