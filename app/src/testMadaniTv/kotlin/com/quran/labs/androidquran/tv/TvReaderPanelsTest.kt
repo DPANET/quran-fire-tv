@@ -32,6 +32,7 @@ import com.quran.labs.androidquran.service.QuranDownloadService
 import com.quran.labs.androidquran.ui.TranslationManagerActivity
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
@@ -88,13 +89,51 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       )
       assertThat(name.boundsInRoot.center.x).isWithin(2f).of(bounds(tag).center.x)
       assertThat(name.boundsInRoot.top).isAtLeast(bounds(tag).bottom)
-      assertThat(name.boundsInRoot.bottom).isAtMost(bounds("reader_info").bottom)
+      // the bar goes on for 5dp below the space for its buttons
+      assertThat(name.boundsInRoot.bottom)
+        .isAtMost(bounds("reader_info").bottom + 5 * reader.resources.displayMetrics.density)
       assertThat(TOP_BAR.map { bounds(it) }).isEqualTo(places)
       assertFits()
     }
     press(KeyEvent.KEYCODE_DPAD_DOWN)
     waitFor(500)
     compose.onNodeWithTag("button_name", useUnmergedTree = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun `no text in the bars is cut off when the TV has larger text`() {
+    listOf(1f, 1.15f, 1.3f, 2f).forEach { scale ->
+      RuntimeEnvironment.setFontScale(scale)
+      openControls()
+      TOP_BAR.forEachIndexed { index, _ ->
+        if (index > 0) press(forward)
+        waitFor(500)
+        assertNoTextIsCutAt(scale)
+      }
+      recite(PlaybackStatus.PLAYING)
+      press(KeyEvent.KEYCODE_DPAD_DOWN)
+      waitFor(500)
+      assertNoTextIsCutAt(scale)
+      setStatus(AudioStatus.Stopped)
+      controller.close()
+
+      open(page = 51)
+      press(KeyEvent.KEYCODE_DPAD_DOWN)
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      waitFor(500)
+      assertThat(reader.panel).isInstanceOf(ReaderPanel.VerseMenu::class.java)
+      assertNoTextIsCutAt(scale)
+      controller.close()
+    }
+  }
+
+  private fun assertNoTextIsCutAt(scale: Float) {
+    assertThat(textNodes()).isNotEmpty()
+    textNodes().forEach { node ->
+      val results = mutableListOf<TextLayoutResult>()
+      node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+      assertWithMessage("${node.words} is cut off at $scale").that(results.single().didOverflowHeight).isFalse()
+    }
   }
 
   @Test

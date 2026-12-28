@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the test version looks like the released one, instead of using the phone app's debug icon -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+
+  <application
+      android:icon="@mipmap/tv_app_icon"
+      android:roundIcon="@mipmap/tv_app_icon"
+      tools:replace="android:icon,android:roundIcon" />
+</manifest>

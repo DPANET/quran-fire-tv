@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -193,10 +195,12 @@ fun ReaderPanels(
     fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
 
     Panel(isControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
-      InfoBar(title, subtitle, controls, isControls, isAtTop = true, hasNames = false, "reader_info", firstFocus, ::requester)
+      FixedTextSize {
+        InfoBar(title, subtitle, controls, isControls, isAtTop = true, hasNames = false, "reader_info", firstFocus, ::requester)
+      }
     }
     Panel(isControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
-      PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester)
+      FixedTextSize { PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester) }
       InitialFocus(isControls) { requester(firstFocus) }
     }
 
@@ -211,9 +215,11 @@ fun ReaderPanels(
       Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
     ) {
       val first = verseButtons.first().tag
-      InfoBar(
-        menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, hasNames = true, "verse_menu", first, ::requester
-      )
+      FixedTextSize {
+        InfoBar(
+          menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, hasNames = true, "verse_menu", first, ::requester
+        )
+      }
       InitialFocus(isMenu) { requester(first) }
     }
 
@@ -272,6 +278,18 @@ private fun Panel(
   content: @Composable () -> Unit
 ) {
   AnimatedVisibility(isOpen, modifier, enter, exit) { content() }
+}
+
+/**
+ * The bars have a fixed height, so that they cover as little of the page as they can. Their text is
+ * sized for it, and would be cut off if it grew with the TV's own setting for larger text.
+ */
+@Composable
+private fun FixedTextSize(content: @Composable () -> Unit) {
+  val density = LocalDensity.current
+  CompositionLocalProvider(
+    LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f)), content = content
+  )
 }
 
 /** Runs again if a panel is reopened while it's still sliding away. */
@@ -374,12 +392,17 @@ private fun IconButton(button: PanelButton, isOpen: Boolean, modifier: Modifier)
     }
     AnimatedVisibility(
       isFocused,
-      Modifier.wrapContentWidth(unbounded = true),
+      // Arabic letters can reach a little further down than the line that they're on
+      Modifier.wrapContentSize(Alignment.TopCenter, unbounded = true),
       enter = fadeIn(tween(FOCUS_MS)),
       exit = fadeOut(tween(FOCUS_MS))
     ) {
       // the button already says its name to screen readers
-      Label(button.label, 14, modifier = Modifier.testTag("button_name").semantics { hideFromAccessibility() })
+      Label(
+        button.label, 14,
+        modifier = Modifier.testTag("button_name").semantics { hideFromAccessibility() },
+        lineHeight = 1.25f
+      )
     }
   }
 }
@@ -694,7 +717,8 @@ internal fun Label(
   weight: FontWeight = FontWeight.Normal,
   modifier: Modifier = Modifier,
   maxLines: Int = 1,
-  align: TextAlign = TextAlign.Unspecified
+  align: TextAlign = TextAlign.Unspecified,
+  lineHeight: Float = 1.3f
 ) {
   Text(
     text,
@@ -702,7 +726,7 @@ internal fun Label(
     color = color,
     fontSize = size.toFloat().sp,
     fontWeight = weight,
-    lineHeight = (size.toFloat() * 1.3f).sp,
+    lineHeight = (size.toFloat() * lineHeight).sp,
     textAlign = align,
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis
