@@ -186,13 +186,36 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   }
 
   @Test
-  fun `two pages are in the middle, and the ones beside them are off the screen`() {
+  fun `two pages fill the screen, and the ones beside them are off it`() {
     open(page = 51)
     waitFor(500)
     val bounds = pageBounds().filter { it.right > 0 && it.left < pager.width }
-    assertThat(bounds).hasSize(1)
-    assertThat(bounds[0].left).isWithin(1).of(pager.width - bounds[0].right)
-    assertThat(bounds[0].height()).isEqualTo(pager.height)
+    assertThat(bounds).containsExactly(android.graphics.Rect(0, 0, 1920, 1080))
+  }
+
+  @Test
+  fun `the bars and the tafsir line up with each other and the pages`() {
+    openControls()
+    waitFor(500)
+    val top = bounds("reader_info")
+    val width = pager.width.toFloat()
+    assertThat(top.left).isWithin(1f).of(width - top.right)
+    val player = bounds("reader_controls")
+    assertThat(player.left).isWithin(1f).of(top.left)
+    assertThat(player.right).isWithin(1f).of(top.right)
+    controller.close()
+
+    openTafsir(page = 49)
+    val left = bounds("tafsir_panel")
+    assertThat(left.left).isWithin(1f).of(top.left)
+    assertThat(left.right).isLessThan(width / 2)
+    controller.close()
+
+    openTafsir(page = 47, key = KeyEvent.KEYCODE_DPAD_UP)
+    val right = bounds("tafsir_panel")
+    assertThat(right.right).isWithin(1f).of(top.right)
+    assertThat(right.left).isGreaterThan(width / 2)
+    assertThat(right.size).isEqualTo(left.size)
   }
   // endregion
 

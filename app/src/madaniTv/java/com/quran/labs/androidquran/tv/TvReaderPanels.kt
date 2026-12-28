@@ -365,11 +365,11 @@ private fun PlayerBar(
   }
   Row(
     modifier = Modifier
-      .padding(start = PanelMargin, end = PanelMargin, bottom = 15.dp)
+      .padding(start = PanelMargin, end = PanelMargin, bottom = 12.dp)
       .fillMaxWidth()
-      .height(64.dp)
+      .height(67.dp)
       .background(BarColor, PanelShape)
-      .padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 12.dp)
+      .padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 15.dp)
       .focusRestorer(requester(if (firstFocus == TAG_RECITER) TAG_RECITER else TAG_PLAY))
       .focusGroup()
       .testTag("reader_controls"),
@@ -537,11 +537,11 @@ private fun ReciterList(
   val selected = remember { FocusRequester() }
   Column(
     modifier = Modifier
-      .padding(start = PanelMargin, top = 12.dp, bottom = 15.dp)
+      .padding(start = PanelMargin, top = 12.dp, bottom = 12.dp)
       .width(380.dp)
       .fillMaxHeight()
       .background(PanelColor, PanelShape)
-      .padding(start = PanelPadding, end = 10.dp, top = 17.dp, bottom = 12.dp)
+      .padding(start = PanelPadding, end = 10.dp, top = 17.dp, bottom = 15.dp)
       .testTag("reciter_list")
   ) {
     Label(

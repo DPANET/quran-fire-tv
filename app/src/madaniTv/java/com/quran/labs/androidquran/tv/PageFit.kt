@@ -1,7 +1,5 @@
 package com.quran.labs.androidquran.tv
 
-import kotlin.math.ceil
-
 /** Where the pages go on the screen, in pixels: this much space on each side and above and below. */
 data class PageFit(val horizontal: Int, val vertical: Int, val right: Int = horizontal) {
 
@@ -12,30 +10,18 @@ data class PageFit(val horizontal: Int, val vertical: Int, val right: Int = hori
 /**
  * Fits the pages to a wide screen.
  *
- * Two pages meet in the middle at the full height of the screen, as in an open book. One large page
- * has text about twice that size, and scrolls. Translations have no fixed shape, so they get all of
- * the area that every TV shows.
+ * Two pages fill the screen, each with its text in the middle of its half, as on a tablet. One large
+ * page has text about twice that size, and scrolls. Translations have no fixed shape, so they get
+ * all of the area that every TV shows.
  */
 fun pageFit(
   width: Int,
-  height: Int,
   isDualPages: Boolean,
   isTranslation: Boolean,
-  hasSidelines: Boolean,
   safeHorizontal: Int,
   safeVertical: Int
 ): PageFit {
   if (isTranslation) return PageFit(safeHorizontal, safeVertical)
-  val pagesWidth = if (isDualPages) {
-    // the same sums as QuranPageCalculator, which centers a narrower page in the width it's given
-    val pageWidth = height * TEXT_HEIGHT / HEIGHT_TO_WIDTH / if (hasSidelines) WITHOUT_SIDELINES else 1f
-    2 * ceil(pageWidth).toInt()
-  } else {
-    width * 2 / 3
-  }
-  return PageFit(horizontal = (width - pagesWidth).coerceAtLeast(0) / 2, vertical = 0)
+  if (isDualPages) return PageFit(horizontal = 0, vertical = 0)
+  return PageFit(horizontal = width / 6, vertical = 0)
 }
-
-private const val TEXT_HEIGHT = 0.92f
-private const val HEIGHT_TO_WIDTH = 1.6f
-private const val WITHOUT_SIDELINES = 0.9f

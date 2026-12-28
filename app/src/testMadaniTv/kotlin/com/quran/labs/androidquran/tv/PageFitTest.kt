@@ -5,38 +5,29 @@ import org.junit.Test
 
 class PageFitTest {
   @Test
-  fun `two pages meet in the middle, as wide as their height allows`() {
+  fun `two pages fill the whole screen`() {
     // on every size of TV: 720p, 1080p and 4K
-    listOf(1280 to 720, 1920 to 1080, 3840 to 2160).forEach { (width, height) ->
-      val fit = fit(width, height, isDualPages = true)
-      val pageWidth = (width - 2 * fit.horizontal) / 2
-      assertThat(fit.vertical).isEqualTo(0)
-      assertThat(pageWidth.toFloat() / height).isWithin(0.005f).of(0.92f / 1.6f)
-    }
+    listOf(1280, 1920, 3840).forEach { assertThat(fit(it, isDualPages = true)).isEqualTo(PageFit(0, 0)) }
   }
 
   @Test
-  fun `one large page has text about twice the size, and keeps to the middle`() {
-    val two = fit(1920, 1080, isDualPages = true)
-    val one = fit(1920, 1080, isDualPages = false)
-    val twoTextWidth = (1920 - 2 * two.horizontal) / 2
-    assertThat((1920 - 2 * one.horizontal) / twoTextWidth.toFloat()).isGreaterThan(1.9f)
+  fun `one large page is about twice as wide as the text of two, and keeps to the middle`() {
+    val one = fit(1920, isDualPages = false)
+    // QuranPageCalculator makes the text of a page this wide
+    val textWidth = 1080 * 0.92f / 1.6f
+    assertThat((1920 - 2 * one.horizontal) / textWidth).isGreaterThan(1.9f)
+    assertThat(one.right).isEqualTo(one.horizontal)
     assertThat(one.horizontal).isAtLeast(SAFE_HORIZONTAL)
   }
 
   @Test
   fun `translations fill the area that every tv shows`() {
-    assertThat(pageFit(1920, 1080, true, isTranslation = true, false, SAFE_HORIZONTAL, SAFE_VERTICAL))
+    assertThat(pageFit(1920, isDualPages = true, isTranslation = true, SAFE_HORIZONTAL, SAFE_VERTICAL))
       .isEqualTo(PageFit(SAFE_HORIZONTAL, SAFE_VERTICAL))
   }
 
-  @Test
-  fun `a screen that isn't wide is never overfilled`() {
-    assertThat(fit(1080, 1920, isDualPages = true).horizontal).isEqualTo(0)
-  }
-
-  private fun fit(width: Int, height: Int, isDualPages: Boolean) =
-    pageFit(width, height, isDualPages, false, false, SAFE_HORIZONTAL, SAFE_VERTICAL)
+  private fun fit(width: Int, isDualPages: Boolean) =
+    pageFit(width, isDualPages, isTranslation = false, SAFE_HORIZONTAL, SAFE_VERTICAL)
 
   private companion object {
     const val SAFE_HORIZONTAL = 96

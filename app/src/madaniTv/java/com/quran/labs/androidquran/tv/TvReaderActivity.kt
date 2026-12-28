@@ -291,7 +291,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun fitPages(width: Int, height: Int) {
     if (width == 0 || height == 0) return
     val fit = pageFit(
-      width, height, isDualPages, isTranslation, quranSettings.isSidelines,
+      width, isDualPages, isTranslation,
       safeHorizontal = resources.getDimensionPixelSize(R.dimen.tv_safe_horizontal),
       safeVertical = resources.getDimensionPixelSize(R.dimen.tv_safe_vertical)
     ).let {
@@ -906,8 +906,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       isWaitingForTafsir = false
       if (hasTranslations == true) selectedVerse?.let(::openTafsir)
     }
-    // the settings screen can change how much room a page needs
-    fitPages(root.width, root.height)
     onUserActivity()
     // the settings screen has the same choice of one or two pages
     if (isDualPages != QuranUtils.isDualPages(this, quranScreenInfo, false)) recreate()
