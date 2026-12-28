@@ -1,0 +1,7 @@
+# Original files that the TV version may change. Keep this short: each one can conflict on an update.
+app/build.gradle.kts
+app/src/main/java/com/quran/labs/androidquran/ui/PagerActivity.kt
+app/src/main/java/com/quran/labs/androidquran/ui/fragment/QuranPageFragment.kt
+app/src/main/java/com/quran/labs/androidquran/ui/fragment/TabletFragment.kt
+app/src/main/java/com/quran/labs/androidquran/ui/fragment/TranslationFragment.kt
+common/mapper/imlaei/src/main/kotlin/com/quran/mobile/mapper/imlaei/data/ImlaeiUthmaniDatabaseProvider.kt

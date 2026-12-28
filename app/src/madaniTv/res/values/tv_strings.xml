@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="tv_app_name" translatable="false">Quran TV</string>
+  <string name="tv_reader_guide">Left and Right turn the page. Up and Down move between verses. Select shows the controls.</string>
+  <string name="tv_view_two_pages">Two pages</string>
+  <string name="tv_view_one_page">One large page</string>
+  <string name="tv_page_dark">Dark page</string>
+  <string name="tv_page_light">Light page</string>
+  <string name="tv_add_page_bookmark">Bookmark page</string>
+  <string name="tv_remove_page_bookmark">Remove bookmark</string>
+  <string name="tv_add_verse_bookmark">Bookmark verse</string>
+  <string name="tv_left_is_next">Left: next page</string>
+  <string name="tv_left_is_previous">Left: previous page</string>
+  <string name="tv_sura_list">Suras</string>
+  <string name="tv_close">Close</string>
+  <string name="tv_getting_verse_data">Getting verse positions…</string>
+</resources>

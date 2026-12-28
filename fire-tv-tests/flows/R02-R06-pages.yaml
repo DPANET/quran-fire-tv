@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+- runFlow: ../open-reader.yaml
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Left
+- takeScreenshot: next_page
+- pressKey: Remote Dpad Center
+- assertVisible: { id: "reader_info" }

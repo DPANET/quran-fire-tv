@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+---
+- runFlow: ../open-reader.yaml
+- pressKey: Remote Dpad Center
+- assertVisible: { id: "reader_controls" }
+- assertVisible: { id: "button_suras", focused: true }
+- takeScreenshot: controls
+- pressKey: Back
+- assertNotVisible: { id: "reader_controls" }
+- assertVisible: { id: ".*quran_pager" }

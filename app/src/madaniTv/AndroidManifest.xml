@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the two ignored checks want lines that are in src/main/AndroidManifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools"
+          tools:ignore="MissingLeanbackLauncher,ImpliedTouchscreenHardware">
+
+  <uses-feature
+      android:name="android.software.leanback"
+      android:required="true"
+      tools:replace="android:required" />
+
+  <!-- a TV has nowhere to show a notification prompt -->
+  <uses-permission-sdk-23
+      android:name="android.permission.POST_NOTIFICATIONS"
+      tools:node="remove" />
+
+  <application
+      android:icon="@mipmap/tv_app_icon"
+      android:roundIcon="@mipmap/tv_app_icon"
+      android:banner="@drawable/tv_app_banner"
+      android:label="@string/tv_app_name"
+      tools:replace="android:icon,android:roundIcon,android:banner,android:label">
+
+    <!--
+      The shared code opens the reader by the phone activity's name. This alias keeps that name and
+      points it at the TV reader, so none of that code has to know about TVs.
+    -->
+    <activity
+        android:name=".ui.PagerActivity"
+        tools:node="remove" />
+    <activity
+        android:name=".tv.TvReaderActivity"
+        android:launchMode="singleTop"
+        android:theme="@style/QuranToolBar.Overlay"
+        android:configChanges="keyboard|keyboardHidden|navigation"
+        android:exported="false" />
+    <activity-alias
+        android:name=".ui.PagerActivity"
+        android:targetActivity=".tv.TvReaderActivity"
+        android:exported="false" />
+
+    <!-- widgets, backup files and links from other apps don't exist on a TV -->
+    <activity android:name=".QuranImportActivity" tools:node="remove" />
+    <activity android:name=".QuranForwarderActivity" tools:node="remove" />
+    <activity android:name=".ShortcutsActivity" tools:node="remove" />
+    <activity android:name=".widget.ShowJumpFragmentActivity" tools:node="remove" />
+    <receiver android:name=".widget.BookmarksWidget" tools:node="remove" />
+    <receiver android:name=".widget.SearchWidget" tools:node="remove" />
+    <service android:name=".widget.BookmarksWidgetService" tools:node="remove" />
+
+    <provider
+        android:name="androidx.startup.InitializationProvider"
+        android:authorities="${applicationId}.androidx-startup"
+        android:exported="false"
+        tools:node="merge">
+      <meta-data
+          android:name="com.quran.labs.androidquran.tv.TvDefaults"
+          android:value="androidx.startup" />
+    </provider>
+  </application>
+</manifest>

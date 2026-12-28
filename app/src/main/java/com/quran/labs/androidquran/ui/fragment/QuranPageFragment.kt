@@ -24,7 +24,7 @@ import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahScrollableIma
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerItem
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerPresenter
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerPresenter.AyahInteractionHandler
-import com.quran.labs.androidquran.ui.PagerActivity
+import com.quran.labs.androidquran.ui.ReadingHost
 import com.quran.labs.androidquran.ui.helpers.AyahSelectedListener
 import com.quran.labs.androidquran.ui.helpers.AyahTracker
 import com.quran.labs.androidquran.ui.helpers.HighlightTypes
@@ -154,7 +154,7 @@ class QuranPageFragment : Fragment(), PageController, QuranPage, QuranPageScreen
 
     pageNumber = arguments?.getInt(PAGE_NUMBER_EXTRA) ?: 1
     val pages = intArrayOf(pageNumber)
-    (activity as PagerActivity).pagerActivityComponent
+    (activity as ReadingHost).pagerActivityComponent
       .quranPageComponentFactory()
       .generate(pages)
       .inject(this)

@@ -26,7 +26,7 @@ import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerPresen
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTranslationTrackerItem
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.NoOpImageTrackerItem
 import com.quran.labs.androidquran.presenter.translation.TranslationPresenter
-import com.quran.labs.androidquran.ui.PagerActivity
+import com.quran.labs.androidquran.ui.ReadingHost
 import com.quran.labs.androidquran.ui.helpers.AyahSelectedListener
 import com.quran.labs.androidquran.ui.helpers.AyahTracker
 import com.quran.labs.androidquran.ui.helpers.QuranPage
@@ -140,7 +140,7 @@ class TabletFragment : Fragment(), PageController, TranslationPresenter.Translat
         )
         val leftTranslation = (mainView.leftPage as QuranTranslationPageLayout).translationView
         val rightTranslation = (mainView.rightPage as QuranTranslationPageLayout).translationView
-        val pagerActivity = context as PagerActivity
+        val pagerActivity = context as ReadingHost
         leftTranslation.setTranslationClickedListener { pagerActivity.toggleActionBar() }
         rightTranslation.setTranslationClickedListener { pagerActivity.toggleActionBar() }
         this.leftTranslation = leftTranslation
@@ -157,7 +157,7 @@ class TabletFragment : Fragment(), PageController, TranslationPresenter.Translat
   }
 
   private fun savedPlace(state: Bundle?, key: String, page: Int): TranslationPlace? =
-    if (state == null) (activity as PagerActivity).takeTranslationPlace(page) else state.getPlace(key)
+    if (state == null) (activity as ReadingHost).takeTranslationPlace(page) else state.getPlace(key)
 
   private fun initSplitMode() {
     val skip = quranInfo.skip
@@ -183,7 +183,7 @@ class TabletFragment : Fragment(), PageController, TranslationPresenter.Translat
       }
       splitTranslationView = (mainView.rightPage as QuranTranslationPageLayout).translationView
     }
-    val pagerActivity = activity as PagerActivity
+    val pagerActivity = activity as ReadingHost
     splitTranslationView?.setTranslationClickedListener { pagerActivity.toggleActionBar() }
     mainView.setPageController(this, pageNumber, quranInfo.skip)
   }
@@ -348,7 +348,7 @@ class TabletFragment : Fragment(), PageController, TranslationPresenter.Translat
         pageNumber,
         pageNumber + 1
       )
-    (activity as PagerActivity).pagerActivityComponent
+    (activity as ReadingHost).pagerActivityComponent
       .quranPageComponentFactory()
       .generate(pages)
       .inject(this)

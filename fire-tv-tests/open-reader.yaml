@@ -1,0 +1,17 @@
+# Opens the app and goes into the first sura, using only the remote.
+appId: ${APP_ID}
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*F[āa]ti[hḥ]ah.*"
+    timeout: 30000
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible:
+      id: ".*quran_pager"
+    timeout: 15000
+- assertNotVisible:
+    id: "reader_controls"

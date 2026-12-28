@@ -19,7 +19,7 @@ import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerPresen
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTrackerPresenter.AyahInteractionHandler
 import com.quran.labs.androidquran.presenter.quran.ayahtracker.AyahTranslationTrackerItem
 import com.quran.labs.androidquran.presenter.translation.TranslationPresenter
-import com.quran.labs.androidquran.ui.PagerActivity
+import com.quran.labs.androidquran.ui.ReadingHost
 import com.quran.labs.androidquran.ui.helpers.AyahSelectedListener
 import com.quran.labs.androidquran.ui.helpers.AyahTracker
 import com.quran.labs.androidquran.ui.helpers.QuranPage
@@ -74,14 +74,14 @@ class TranslationFragment : Fragment(), AyahInteractionHandler, QuranPage,
     translationView = mainView.translationView
     translationView.restorePlace(
       if (savedInstanceState == null) {
-        (activity as? PagerActivity)?.takeTranslationPlace(pageNumber)
+        (activity as? ReadingHost)?.takeTranslationPlace(pageNumber)
       } else {
         savedInstanceState.getPlace(SI_PLACE)
       }
     )
     translationView.setTranslationClickedListener {
       val activity: Activity? = activity
-      (activity as? PagerActivity?)?.toggleActionBar()
+      (activity as? ReadingHost)?.toggleActionBar()
     }
     return mainView
   }
@@ -92,7 +92,7 @@ class TranslationFragment : Fragment(), AyahInteractionHandler, QuranPage,
     val arguments = arguments
     pageNumber = arguments?.getInt(PAGE_NUMBER_EXTRA) ?: -1
     val pages = intArrayOf(pageNumber)
-    (activity as? PagerActivity)?.pagerActivityComponent
+    (activity as? ReadingHost)?.pagerActivityComponent
       ?.quranPageComponentFactory()
       ?.generate(pages)
       ?.inject(this)

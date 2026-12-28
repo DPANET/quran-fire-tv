@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+- runFlow: ../open-reader.yaml
+- pressKey: Remote Dpad Center
+- assertVisible: { id: "reader_controls" }
+- extendedWaitUntil: { notVisible: { id: "reader_controls" }, timeout: 9000 }
+- pressKey: Remote Dpad Left
+- assertNotVisible: { id: "reader_controls" }

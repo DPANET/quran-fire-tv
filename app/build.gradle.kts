@@ -76,6 +76,19 @@ android {
     create("madani") {
       applicationId = "com.quran.labs.androidquran"
     }
+
+    // the Fire TV app: the same pages and data as madani, with its own screens
+    create("madaniTv") {
+      applicationId = "com.qurantv.reader"
+    }
+  }
+
+  sourceSets {
+    getByName("madaniTv") {
+      kotlin.directories.add("src/madani/java")
+      assets.directories.add("src/madani/assets")
+      res.directories.add("src/madani/res")
+    }
   }
 
   buildTypes {
@@ -106,6 +119,8 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        // the TV app has no home screen shortcuts
+        if ("MadaniTv" in it.name) it.filter.excludeTestsMatching("*ShortcutsActivityTest")
         it.testLogging {
           events("passed", "skipped", "failed", "standardOut", "standardError")
           showStandardStreams = true

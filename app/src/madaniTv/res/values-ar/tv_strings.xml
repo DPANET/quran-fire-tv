@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="tv_reader_guide">اليسار واليمين لتقليب الصفحات، والأعلى والأسفل للتنقل بين الآيات، وزر الاختيار لإظهار الأدوات.</string>
+  <string name="tv_view_two_pages">صفحتان</string>
+  <string name="tv_view_one_page">صفحة واحدة مكبرة</string>
+  <string name="tv_page_dark">صفحة داكنة</string>
+  <string name="tv_page_light">صفحة فاتحة</string>
+  <string name="tv_add_page_bookmark">حفظ الصفحة</string>
+  <string name="tv_remove_page_bookmark">إزالة العلامة</string>
+  <string name="tv_add_verse_bookmark">حفظ الآية</string>
+  <string name="tv_left_is_next">اليسار: الصفحة التالية</string>
+  <string name="tv_left_is_previous">اليسار: الصفحة السابقة</string>
+  <string name="tv_sura_list">السور</string>
+  <string name="tv_close">إغلاق</string>
+  <string name="tv_getting_verse_data">جارٍ تنزيل مواضع الآيات…</string>
+</resources>

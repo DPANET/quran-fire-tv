@@ -8,6 +8,8 @@ import com.quran.mobile.di.qualifier.ApplicationContext
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -19,6 +21,8 @@ class ImlaeiUthmaniDatabaseProvider(
 ) {
   private val databaseName = "word_alignment.db"
   private val databasePath = File(quranFileManager.databaseDirectory(), databaseName)
+  // several pages ask at once, and none may read the file while it's still being copied
+  private val mutex = Mutex()
   private var cachedDatabase: ImlaeiUthmaniMappingDatabase? = null
 
   private suspend fun ensureWordAlignmentDatabase(): Boolean {
@@ -37,9 +41,9 @@ class ImlaeiUthmaniDatabaseProvider(
     }
   }
 
-  suspend fun provideDatabase(): ImlaeiUthmaniMappingDatabase? {
+  suspend fun provideDatabase(): ImlaeiUthmaniMappingDatabase? = mutex.withLock {
     val cached = cachedDatabase
-    return cached
+    cached
         ?: if (ensureWordAlignmentDatabase()) {
           val filePath = databasePath.absolutePath
           val driver = AndroidSqliteDriver(ImlaeiUthmaniMappingDatabase.Schema, appContext, name = filePath)

@@ -1,0 +1,65 @@
+package com.quran.labs.androidquran.tv
+
+import android.view.KeyEvent
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class ReaderKeysTest {
+  private val reading = ReaderKeyState()
+  private val selecting = ReaderKeyState(hasSelection = true)
+  private val panelOpen = ReaderKeyState(isPanelOpen = true, hasSelection = true)
+
+  @Test
+  fun `arrows turn pages the way a printed mushaf does`() {
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_LEFT, reading)).isEqualTo(ReaderAction.NEXT_PAGE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_RIGHT, reading)).isEqualTo(ReaderAction.PREVIOUS_PAGE)
+  }
+
+  @Test
+  fun `the arrows can be swapped`() {
+    val swapped = reading.copy(isLeftNext = false)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_LEFT, swapped)).isEqualTo(ReaderAction.PREVIOUS_PAGE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_RIGHT, swapped)).isEqualTo(ReaderAction.NEXT_PAGE)
+  }
+
+  @Test
+  fun `up and down move between verses`() {
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_DOWN, reading)).isEqualTo(ReaderAction.NEXT_VERSE)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_UP, selecting)).isEqualTo(ReaderAction.PREVIOUS_VERSE)
+  }
+
+  @Test
+  fun `select opens the controls, or the menu of the selected verse`() {
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_CENTER, reading)).isEqualTo(ReaderAction.SHOW_CONTROLS)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_CENTER, selecting)).isEqualTo(ReaderAction.SHOW_VERSE_MENU)
+  }
+
+  @Test
+  fun `menu shows and hides the controls`() {
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MENU, selecting)).isEqualTo(ReaderAction.SHOW_CONTROLS)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_MENU, panelOpen)).isEqualTo(ReaderAction.CLOSE_PANEL)
+  }
+
+  @Test
+  fun `channel buttons change sura only while reading`() {
+    assertThat(readerActionFor(KeyEvent.KEYCODE_CHANNEL_UP, reading)).isEqualTo(ReaderAction.NEXT_SURA)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_CHANNEL_DOWN, reading)).isEqualTo(ReaderAction.PREVIOUS_SURA)
+    assertThat(readerActionFor(KeyEvent.KEYCODE_CHANNEL_UP, panelOpen)).isEqualTo(ReaderAction.IGNORE)
+  }
+
+  @Test
+  fun `an open panel gets the arrows and select`() {
+    listOf(
+      KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
+      KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER
+    ).forEach { assertThat(readerActionFor(it, panelOpen)).isNull() }
+  }
+
+  @Test
+  fun `the system keeps its own buttons`() {
+    listOf(
+      KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_VOLUME_UP,
+      KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_POWER
+    ).forEach { assertThat(readerActionFor(it, reading)).isNull() }
+  }
+}

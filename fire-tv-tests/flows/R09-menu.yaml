@@ -1,0 +1,7 @@
+appId: ${APP_ID}
+---
+- runFlow: ../open-reader.yaml
+- pressKey: Remote Menu
+- assertVisible: { id: "reader_controls" }
+- pressKey: Remote Menu
+- assertNotVisible: { id: "reader_controls" }

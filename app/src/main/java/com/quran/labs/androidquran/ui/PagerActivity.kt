@@ -193,7 +193,7 @@ class PagerActivity : AppCompatActivity(), AudioBarListener, OnBookmarkTagsUpdat
   QuranReadingPageComponentProvider, QariListWrapperInjector,
   AudioBarInjector, AyahBookmarkWrapperInjector, ReadingBookmarkSheetWrapperInjector,
   ActivityCompat.OnRequestPermissionsResultCallback, AudioPresenterScreen,
-  ReadingBookmarkPresenter.Screen {
+  ReadingBookmarkPresenter.Screen, ReadingHost {
   private var lastPopupTime: Long = 0
   private var isActionBarHidden = true
   private var shouldReconnect = false
@@ -278,7 +278,7 @@ class PagerActivity : AppCompatActivity(), AudioBarListener, OnBookmarkTagsUpdat
   private val foregroundDisposable = CompositeDisposable()
   private val scope = MainScope()
 
-  val pagerActivityComponent: PagerActivityComponent by lazy {
+  override val pagerActivityComponent: PagerActivityComponent by lazy {
     (application as QuranApplication)
       .applicationComponent
       .activityComponentFactory()
@@ -421,7 +421,7 @@ class PagerActivity : AppCompatActivity(), AudioBarListener, OnBookmarkTagsUpdat
   }
 
   /** The place to restore on this page after going from two pages per screen to one or vice versa. */
-  fun takeTranslationPlace(page: Int): TranslationPlace? {
+  override fun takeTranslationPlace(page: Int): TranslationPlace? {
     val place = translationPlace ?: return null
     if (quranInfo.getPageFromSuraAyah(place.suraAyah.sura, place.suraAyah.ayah) != page) return null
     translationPlace = null
@@ -1414,7 +1414,7 @@ class PagerActivity : AppCompatActivity(), AudioBarListener, OnBookmarkTagsUpdat
     }
   }
 
-  fun toggleActionBar() {
+  override fun toggleActionBar() {
     if (isActionBarHidden) {
       setUiVisibility(true)
 

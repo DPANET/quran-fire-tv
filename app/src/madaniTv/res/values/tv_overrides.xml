@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- the phone's highlight is too faint to follow from a sofa -->
+  <color name="selection_highlight">#804694A6</color>
+</resources>
