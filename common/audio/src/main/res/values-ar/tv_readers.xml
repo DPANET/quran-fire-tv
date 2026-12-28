@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- reciters that only the TV version has -->
+<resources>
+  <string name="qari_tv_juhany">عبد الله عواد الجهني</string>
+  <string name="qari_tv_baleela">بندر بليلة</string>
+  <string name="qari_tv_turki">بدر التركي</string>
+  <string name="qari_tv_budair">صلاح البدير</string>
+  <string name="qari_tv_barhaji">محمد برهجي</string>
+  <string name="qari_tv_qarafi">عبد الله القرافي</string>
+  <string name="qari_tv_thubaity">عبد البارئ الثبيتي</string>
+  <string name="qari_tv_qasim">عبد المحسن القاسم</string>
+  <string name="qari_tv_buaijan">عبد الله البعيجان</string>
+  <string name="qari_tv_ahmad_hudhayfi">أحمد الحذيفي</string>
+</resources>

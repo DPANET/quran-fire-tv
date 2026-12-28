@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="qari_basfar">عبد الله بصفر</string>
+  <!-- there are two imams with this family name -->
+  <string name="qari_hudhayfi_gapless">علي بن عبد الرحمن الحذيفي</string>
 </resources>

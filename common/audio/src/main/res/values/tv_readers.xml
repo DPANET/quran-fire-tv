@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- reciters that only the TV version has -->
+<resources>
+  <string name="qari_tv_juhany">Abdullah Al-Juhany</string>
+  <string name="qari_tv_baleela">Bandar Baleela</string>
+  <string name="qari_tv_turki">Badr Al-Turki</string>
+  <string name="qari_tv_budair">Salah Al-Budair</string>
+  <string name="qari_tv_barhaji">Muhammad Barhaji</string>
+  <string name="qari_tv_qarafi">Abdullah Al-Qarafi</string>
+  <string name="qari_tv_thubaity">Abdulbari Al-Thubaity</string>
+  <string name="qari_tv_qasim">Abdulmohsen Al-Qasim</string>
+  <string name="qari_tv_buaijan">Abdullah Al-Buaijan</string>
+  <string name="qari_tv_ahmad_hudhayfi">Ahmad Al-Hudhaify</string>
+</resources>

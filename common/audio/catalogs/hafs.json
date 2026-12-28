@@ -135,6 +135,96 @@
       "path": "mp3quran_ayyoub",
       "hasGaplessAlternative": false,
       "db": "mp3quran_ayyoub"
+    },
+    {
+      "id": 1013,
+      "nameResource": "qari_tv_juhany",
+      "url": "https://cdn.mp3quran.net/audio/abdullah-juhani/r1/",
+      "opusUrl": "https://cdn.mp3quran.net/audio/abdullah-juhani/r1/",
+      "path": "mp3quran_juhany",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_juhany"
+    },
+    {
+      "id": 1014,
+      "nameResource": "qari_tv_baleela",
+      "url": "https://cdn.mp3quran.net/audio/bandar-baleela/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_baleela",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_baleela"
+    },
+    {
+      "id": 1015,
+      "nameResource": "qari_tv_turki",
+      "url": "https://cdn.mp3quran.net/audio/badr-turki/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_turki",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_turki"
+    },
+    {
+      "id": 1016,
+      "nameResource": "qari_tv_budair",
+      "url": "https://cdn.mp3quran.net/audio/salah-budair/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_budair",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_budair"
+    },
+    {
+      "id": 1017,
+      "nameResource": "qari_tv_barhaji",
+      "url": "https://cdn.mp3quran.net/audio/muhammad-burhaji/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_barhaji",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_barhaji"
+    },
+    {
+      "id": 1018,
+      "nameResource": "qari_tv_qarafi",
+      "url": "https://cdn.mp3quran.net/audio/abdullah-qarafi/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_qarafi",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_qarafi"
+    },
+    {
+      "id": 1019,
+      "nameResource": "qari_tv_thubaity",
+      "url": "https://cdn.mp3quran.net/audio/abdulbari-thubaiti/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_thubaity",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_thubaity"
+    },
+    {
+      "id": 1020,
+      "nameResource": "qari_tv_qasim",
+      "url": "https://cdn.mp3quran.net/audio/abdulmohsen-qasim/r1/",
+      "opusUrl": "https://cdn.mp3quran.net/audio/abdulmohsen-qasim/r1/",
+      "path": "mp3quran_qasim",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_qasim"
+    },
+    {
+      "id": 1021,
+      "nameResource": "qari_tv_buaijan",
+      "url": "https://cdn.mp3quran.net/audio/abdullah-buaijan/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_buaijan",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_buaijan"
+    },
+    {
+      "id": 1022,
+      "nameResource": "qari_tv_ahmad_hudhayfi",
+      "url": "https://cdn.mp3quran.net/audio/ahmad-hudhaifi/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_ahmad_hudhayfi",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_ahmad_hudhayfi"
     }
   ]
 }

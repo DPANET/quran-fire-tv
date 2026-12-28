@@ -37,4 +37,5 @@
   <string name="tv_about_privacy">Privacy policy</string>
   <string name="tv_source_url" translatable="false">github.com/DPANET/quran-fire-tv</string>
   <string name="tv_privacy_url" translatable="false">github.com/DPANET/quran-fire-tv/blob/main/fire-tv-release/PRIVACY.md</string>
+  <string name="tv_sura_missing">%1$s isn\'t available from this reciter. Please choose another one.</string>
 </resources>

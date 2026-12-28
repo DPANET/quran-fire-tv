@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.Intent
 import com.quran.data.core.QuranInfo
 import com.quran.data.model.SuraAyah
+import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.common.audio.model.QariItem
 import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
 import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
 import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
 import com.quran.labs.androidquran.common.audio.repository.AudioStatusRepository
 import com.quran.labs.androidquran.common.audio.repository.CurrentQariManager
+import com.quran.labs.androidquran.data.QuranDisplayData
 import com.quran.labs.androidquran.feature.reading.presenter.AudioPresenter
 import com.quran.labs.androidquran.feature.reading.presenter.AudioPresenterScreen
 import com.quran.labs.androidquran.service.AudioService
@@ -46,10 +48,12 @@ class TvPlayer @Inject constructor(
   private val downloads: DownloadInfoStreams,
   private val audioUtils: AudioUtils,
   private val quranInfo: QuranInfo,
-  private val settings: QuranSettings
+  private val settings: QuranSettings,
+  private val quranDisplayData: QuranDisplayData
 ) : AudioPresenterScreen {
   private lateinit var context: Context
   private var onStarting: () -> Unit = {}
+  private var onError: (String) -> Unit = {}
   private val loading = MutableStateFlow<PlayerState.Loading?>(null)
   private var isWaitingForDownload = false
 
@@ -84,8 +88,18 @@ class TvPlayer @Inject constructor(
   ) {
     this.context = context
     this.onStarting = onStarting
+    this.onError = onError
     scope.launch {
-      statusRepository.audioPlaybackFlow.collect { if (it is AudioStatus.Playback) loading.value = null }
+      var last: AudioStatus.Playback? = null
+      statusRepository.audioPlaybackFlow.collect {
+        if (it is AudioStatus.Playback) {
+          loading.value = null
+        } else {
+          // it had come to a sura that the reciter doesn't have
+          last?.let { was -> if (isMissing(was.currentAyah, was.audioRequest.qari)) sayMissing(was.currentAyah) }
+        }
+        last = it as? AudioStatus.Playback
+      }
     }
     scope.launch {
       // the service reports nothing if it can't start, and the player mustn't look busy forever
@@ -131,8 +145,14 @@ class TvPlayer @Inject constructor(
     } else {
       page
     }
-    val end = audioUtils.getLastAyahToPlay(from, firstPage, settings.preferredDownloadAmount, isDualPages) ?: return
+    val wanted = audioUtils.getLastAyahToPlay(from, firstPage, settings.preferredDownloadAmount, isDualPages) ?: return
     val qari = QariItem.fromQari(context, qariManager.currentQari())
+    if (isMissing(from, qari)) {
+      stop()
+      sayMissing(from)
+      return
+    }
+    val end = MissingSuras.endBefore(qari.id, from, wanted, quranInfo)
     // they may be gone, for example after the reciter's files were removed
     qari.databaseName?.let { name ->
       audioUtils.getLocalQariUrl(qari)?.let { RecitationTimings.install(context, it, name) }
@@ -148,6 +168,12 @@ class TvPlayer @Inject constructor(
       shouldStream = settings.shouldStream()
     )
   }
+
+  private fun isMissing(verse: SuraAyah, qari: QariItem) = verse.sura in MissingSuras.of(qari.id)
+
+  private fun sayMissing(verse: SuraAyah) = onError(
+    context.getString(R.string.tv_sura_missing, quranDisplayData.getSuraName(context, verse.sura, true))
+  )
 
   fun pause() = send(AudioService.ACTION_PAUSE)
 

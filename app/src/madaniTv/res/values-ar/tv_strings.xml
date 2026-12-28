@@ -31,4 +31,5 @@
   <string name="tv_about">قارئ مجاني للقرآن الكريم على التلفاز، مبني على تطبيق «قرآن أندرويد». لا تنسوا كل من ساهم فيه من دعائكم.</string>
   <string name="tv_about_source">برنامج حر برخصة GNU GPL الإصدار 3. الشفرة المصدرية في:</string>
   <string name="tv_about_privacy">سياسة الخصوصية</string>
+  <string name="tv_sura_missing">%1$s غير متوفرة لهذا القارئ. يرجى اختيار قارئ آخر.</string>
 </resources>

@@ -39,9 +39,9 @@ class TvRecitersTest {
   private val added = qaris().filter { it.id > 1000 }
 
   @Test
-  fun `the original reciters stay, and twelve are added`() {
+  fun `the original reciters stay, and twenty-two are added`() {
     assertThat(qaris().map { it.id }).containsAtLeast(0, 1, 2)
-    assertThat(added).hasSize(12)
+    assertThat(added).hasSize(22)
     assertThat(added.all { it.isGapless && !it.hasGaplessAlternative }).isTrue()
   }
 
@@ -95,7 +95,7 @@ class TvRecitersTest {
       val path = audioUtils().getQariDatabasePathIfGapless(QariItem.fromQari(context, qari))!!
       val file = File(root + qari.path, File(path).name)
       assertWithMessage(qari.path).that(file.exists()).isTrue()
-      (1..114).forEach { sura ->
+      ((1..114) - MissingSuras.of(qari.id)).forEach { sura ->
         val times = TimingRepository().timings(file.path, sura).ayahTimings
         val ayahs = (1..info.getNumberOfAyahs(sura)).map { times[it, -1] }
         assertWithMessage("${qari.path} $sura").that(ayahs).isInStrictOrder()
@@ -118,6 +118,21 @@ class TvRecitersTest {
     // the original's two download theirs, as before
     qaris().filter { it.id < 1000 }.forEach { assertThat(File(root + it.path).exists()).isFalse() }
     assertThat(File(root).walk().none { it.name.endsWith(".part") }).isTrue()
+  }
+
+  @Test
+  fun `only one reciter lacks suras`() {
+    assertThat(qaris().filter { MissingSuras.of(it.id).isNotEmpty() }.map { it.path })
+      .containsExactly("mp3quran_ahmad_hudhayfi")
+  }
+
+  @Test
+  fun `a range ends before a sura that the reciter lacks`() {
+    val info = QuranInfo(MadaniDataSource())
+    val end = SuraAyah(33, 6)
+    assertThat(MissingSuras.endBefore(1022, SuraAyah(32, 21), end, info)).isEqualTo(SuraAyah(32, 30))
+    assertThat(MissingSuras.endBefore(1021, SuraAyah(32, 21), end, info)).isEqualTo(end)
+    assertThat(MissingSuras.endBefore(1022, SuraAyah(34, 1), SuraAyah(34, 9), info)).isEqualTo(SuraAyah(34, 9))
   }
 
   private fun hasSura112(root: File) = audioUtils().haveAllFiles(
