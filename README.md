@@ -33,7 +33,7 @@ A free Quran app for Amazon Fire TV, made for the remote. No ads and no account.
 Quran TV is based on [Quran for Android](https://github.com/quran/quran_android). May Allah reward all its [contributors and translators](CONTRIBUTORS.md).
 
 - Madani pages: [quran images project](https://github.com/quran/quran.com-images)
-- Recitations: [QuranicAudio](https://quranicaudio.com) and [EveryAyah](https://everyayah.com)
+- Recitations: [QuranicAudio](https://quranicaudio.com), [EveryAyah](https://everyayah.com) and [MP3Quran](https://www.mp3quran.net)
 - Translations, tafsir and Arabic data: [quranenc](https://quranenc.com), [King Saud University](https://quran.ksu.edu.sa) and [tanzil](https://tanzil.net)
 
 ## License

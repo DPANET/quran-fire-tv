@@ -33,12 +33,23 @@ import androidx.fragment.app.FragmentManager
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.ViewPager
+import com.quran.data.core.QuranFileManager
+import com.quran.data.di.AppScope
 import com.quran.labs.androidquran.HelpActivity
+import com.quran.labs.androidquran.QuranApplication
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.SearchActivity
 import com.quran.labs.androidquran.common.ui.core.darkSurface
 import com.quran.labs.androidquran.common.ui.core.lightSurface
 import com.quran.labs.androidquran.ui.QuranActivity
+import com.quran.mobile.feature.downloadmanager.AudioManagerActivity
+import com.quran.mobile.feature.downloadmanager.SheikhAudioDownloadsActivity
+import dev.zacsweers.metro.ContributesTo
+
+@ContributesTo(AppScope::class)
+interface TvScreensComponent {
+  val quranFileManager: QuranFileManager
+}
 
 /**
  * Fits the phone's screens to a TV without changing them: nothing in the part of the screen that a
@@ -52,6 +63,8 @@ class TvScreens : ActivityLifecycleCallbacks {
     if (activity is TvReaderActivity) return
     // this is before the screen's layout is read
     setUp(activity)
+    // it offers to download the times that are missing, and these only come with the app
+    if (activity is AudioManagerActivity || activity is SheikhAudioDownloadsActivity) installTimings(activity)
     (activity as? FragmentActivity)?.supportFragmentManager
       ?.registerFragmentLifecycleCallbacks(TvFragments, true)
   }
@@ -89,6 +102,11 @@ class TvScreens : ActivityLifecycleCallbacks {
   override fun onActivityStopped(activity: Activity) = Unit
   override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
   override fun onActivityDestroyed(activity: Activity) = Unit
+
+  private fun installTimings(activity: Activity) {
+    val component = (activity.application as QuranApplication).applicationComponent as TvScreensComponent
+    component.quranFileManager.audioFileDirectory()?.let { RecitationTimings.installAll(activity, it) }
+  }
 
   /**
    * The phone's smallest text is 12sp, and 14sp is the least that can be read from a sofa. The audio

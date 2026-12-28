@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.quran.data.core.QuranInfo
 import com.quran.data.model.SuraAyah
 import com.quran.data.source.DisplaySize
@@ -11,11 +12,14 @@ import com.quran.labs.androidquran.base.TestApplication
 import com.quran.labs.androidquran.common.audio.model.QariItem
 import com.quran.labs.androidquran.common.audio.qaris
 import com.quran.labs.androidquran.common.audio.util.QariUtil
+import com.quran.labs.androidquran.data.TimingRepository
+import com.quran.labs.androidquran.database.SuraTimingDatabaseHandler
 import com.quran.labs.androidquran.fakes.FakePageProvider
 import com.quran.labs.androidquran.pages.data.madani.MadaniDataSource
 import com.quran.labs.androidquran.util.AudioUtils
 import com.quran.labs.androidquran.util.QuranFileUtils
 import com.quran.labs.androidquran.util.QuranScreenInfo
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,12 +42,13 @@ class TvRecitersTest {
   fun `the original reciters stay, and twelve are added`() {
     assertThat(qaris().map { it.id }).containsAtLeast(0, 1, 2)
     assertThat(added).hasSize(12)
-    assertThat(added.none { it.isGapless || it.hasGaplessAlternative }).isTrue()
+    assertThat(added.all { it.isGapless && !it.hasGaplessAlternative }).isTrue()
   }
 
   @Test
   fun `no two reciters share a name, an address or a folder`() {
     assertThat(names()).containsNoDuplicates()
+    assertThat(names().filter { "(" in it }).isEmpty()
     assertThat(qaris().map { it.url }).containsNoDuplicates()
     assertThat(qaris().map { it.path }).containsNoDuplicates()
   }
@@ -52,7 +57,7 @@ class TvRecitersTest {
   @Config(qualifiers = "ar")
   fun `every reciter has an Arabic name`() {
     names().forEach { assertThat(it).matches(Regex(".*\\p{InArabic}.*").toPattern()) }
-    names().forEach { assertThat(it).doesNotContainMatch("[A-Za-z]") }
+    names().forEach { assertThat(it).doesNotContainMatch("[A-Za-z(]") }
     assertThat(names()).containsNoDuplicates()
   }
 
@@ -64,31 +69,59 @@ class TvRecitersTest {
   }
 
   @Test
-  fun `the first and last ayahs have the address the library uses`() {
-    val formats = added.map { audioUtils().getQariUrl(QariItem.fromQari(context, it), "mp3") }
-    formats.forEach {
-      assertThat(it).matches("https://(mirrors\\.quranicaudio\\.com/everyayah|everyayah\\.com/data)/[^/]+/%03d%03d\\.mp3")
-      assertThat(it.format(Locale.US, 1, 1)).endsWith("/001001.mp3")
-      assertThat(it.format(Locale.US, 2, 286)).endsWith("/002286.mp3")
-      assertThat(it.format(Locale.US, 114, 6)).endsWith("/114006.mp3")
+  fun `the first and last suras have the address the library uses`() {
+    added.map { audioUtils().getQariUrl(QariItem.fromQari(context, it), "mp3") }.forEach {
+      assertThat(it).matches("https://cdn\\.mp3quran\\.net/audio/[a-z-]+/r\\d/%03d\\.mp3")
+      assertThat(it.format(Locale.US, 1)).endsWith("/001.mp3")
+      assertThat(it.format(Locale.US, 114)).endsWith("/114.mp3")
     }
   }
 
   @Test
-  fun `a downloaded sura is found, and a missing ayah is noticed`() {
+  fun `a downloaded sura is found, and a missing one is noticed`() {
     val root = folder.newFolder()
-    val last = File(root, "112/4.mp3")
-    (1..4).map { File(root, "112/$it.mp3") }.forEach {
-      it.parentFile!!.mkdirs()
-      it.writeText("audio")
-    }
+    val sura = File(root, "112.mp3").apply { writeText("audio") }
     assertThat(hasSura112(root)).isTrue()
-    last.delete()
+    sura.delete()
     assertThat(hasSura112(root)).isFalse()
   }
 
+  @Test
+  fun `the app has the time of every ayah, in order`(): Unit = runBlocking {
+    val root = folder.newFolder().path + File.separator
+    RecitationTimings.installAll(context, root)
+    val info = QuranInfo(MadaniDataSource())
+    added.forEach { qari ->
+      val path = audioUtils().getQariDatabasePathIfGapless(QariItem.fromQari(context, qari))!!
+      val file = File(root + qari.path, File(path).name)
+      assertWithMessage(qari.path).that(file.exists()).isTrue()
+      (1..114).forEach { sura ->
+        val times = TimingRepository().timings(file.path, sura).ayahTimings
+        val ayahs = (1..info.getNumberOfAyahs(sura)).map { times[it, -1] }
+        assertWithMessage("${qari.path} $sura").that(ayahs).isInStrictOrder()
+        assertThat(ayahs.first()).isAtLeast(0)
+        // the end of the sura, which stops the last ayah from running into the next one
+        assertThat(times[999, -1]).isGreaterThan(ayahs.last())
+      }
+      SuraTimingDatabaseHandler.clearDatabaseHandlerIfExists(file.path)
+    }
+  }
+
+  @Test
+  fun `times that are already there stay, and reciters without any are left alone`() {
+    val root = folder.newFolder().path + File.separator
+    val there = File(root + added.first().path, "${added.first().db}.db")
+    there.parentFile!!.mkdirs()
+    there.writeText("already there")
+    RecitationTimings.installAll(context, root)
+    assertThat(there.readText()).isEqualTo("already there")
+    // the original's two download theirs, as before
+    qaris().filter { it.id < 1000 }.forEach { assertThat(File(root + it.path).exists()).isFalse() }
+    assertThat(File(root).walk().none { it.name.endsWith(".part") }).isTrue()
+  }
+
   private fun hasSura112(root: File) = audioUtils().haveAllFiles(
-    "$root/%d/%d.mp3", root.path, SuraAyah(112, 1), SuraAyah(112, 4), false, listOf("mp3")
+    "$root/%03d.mp3", root.path, SuraAyah(112, 1), SuraAyah(112, 4), true, listOf("mp3")
   )
 
   private fun names() = qaris().map { context.getString(it.nameResource) }

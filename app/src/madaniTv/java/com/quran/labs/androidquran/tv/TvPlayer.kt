@@ -132,10 +132,15 @@ class TvPlayer @Inject constructor(
       page
     }
     val end = audioUtils.getLastAyahToPlay(from, firstPage, settings.preferredDownloadAmount, isDualPages) ?: return
+    val qari = QariItem.fromQari(context, qariManager.currentQari())
+    // they may be gone, for example after the reciter's files were removed
+    qari.databaseName?.let { name ->
+      audioUtils.getLocalQariUrl(qari)?.let { RecitationTimings.install(context, it, name) }
+    }
     presenter.play(
       from,
       end,
-      QariItem.fromQari(context, qariManager.currentQari()),
+      qari,
       verseRepeat = playback?.audioRequest?.repeatInfo ?: 0,
       rangeRepeat = 0,
       enforceRange = false,

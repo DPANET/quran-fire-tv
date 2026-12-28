@@ -3,8 +3,8 @@
   <!-- the phone's highlight is too faint to follow from a sofa -->
   <color name="selection_highlight">#804694A6</color>
 
-  <!-- the TV version has this reciter one ayah at a time -->
-  <string name="qari_ajamy_gapless">Ahmed ibn Ali al-Ajamy (gapped)</string>
+  <!-- "gapped" tells a viewer nothing, and in Arabic it reads as "offline" -->
+  <string name="qari_basfar">Abdullah Basfar</string>
 
-  <string name="about_quranicaudio" translatable="false">QuranicAudio and EveryAyah, by Quran Foundation</string>
+  <string name="about_quranicaudio" translatable="false">QuranicAudio by Quran Foundation, EveryAyah and MP3Quran</string>
 </resources>

@@ -81,8 +81,8 @@ android {
     create("madaniTv") {
       applicationId = "com.qurantv.reader"
       // its own numbers, as it has its own store page. Each upload needs a higher code.
-      versionCode = 10000
-      versionName = "1.0.0"
+      versionCode = 10001
+      versionName = "1.0.1"
     }
   }
 
