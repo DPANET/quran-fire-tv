@@ -9,6 +9,10 @@ on:
         description: Send to Amazon as a draft (not for the first version)
         type: boolean
         default: false
+      all_tests:
+        description: Run every test, not only the key ones (slower)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +42,9 @@ jobs:
         working-directory: fire-tv-release
 
       - name: Run tests
-        run: ./gradlew :app:testMadaniTvDebugUnitTest -PdisableFirebase
+        run: ./gradlew :app:testMadaniTvDebugUnitTest $KEY_TESTS -PdisableFirebase
+        env:
+          KEY_TESTS: ${{ !inputs.all_tests && '-PkeyTests' || '' }}
 
       - name: Get the signing key
         run: |

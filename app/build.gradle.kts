@@ -123,7 +123,17 @@ android {
       isIncludeAndroidResources = true
       all {
         // the TV app has no home screen shortcuts
-        if ("MadaniTv" in it.name) it.filter.excludeTestsMatching("*ShortcutsActivityTest")
+        if ("MadaniTv" in it.name) {
+          it.filter.excludeTestsMatching("*ShortcutsActivityTest")
+          // the TV tests run on several versions of Android, which stay in memory together
+          it.maxHeapSize = "2g"
+          if (project.hasProperty("keyTests")) {
+            // the TV tests, without repeating them in Arabic and on the older Fire OS
+            it.filter.includeTestsMatching("com.quran.labs.androidquran.tv.*")
+            it.filter.excludeTestsMatching("*ArabicTest")
+            it.filter.excludeTestsMatching("*FireOs7Test")
+          }
+        }
         it.testLogging {
           events("passed", "skipped", "failed", "standardOut", "standardError")
           showStandardStreams = true

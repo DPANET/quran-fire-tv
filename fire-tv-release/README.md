@@ -26,7 +26,7 @@ In the repository's settings on GitHub, under "Secrets and variables", then "Act
 ## Building a version
 
 1. For every version after the first, raise `versionCode` and `versionName` under `madaniTv` in `app/build.gradle.kts`.
-2. On GitHub, open Actions, choose "Fire TV release", and press "Run workflow". It runs the tests, builds and signs the app, checks the result, and offers the APK for download.
+2. On GitHub, open Actions, choose "Fire TV release", and press "Run workflow". It runs the key TV tests, builds and signs the app, checks the result, and offers the APK for download. Tick "Run every test" before a version goes to the public store, and after taking in an update of the original app: it adds Arabic, the older Fire OS, and the code that both apps share.
 3. Install that APK on a Fire TV and try it. It is not the same as the debug version: unused code is taken out and names are shortened.
 
 To build it on your own computer instead, set these four variables and run the last line:
