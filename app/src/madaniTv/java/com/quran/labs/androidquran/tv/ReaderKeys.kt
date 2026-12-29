@@ -86,3 +86,28 @@ fun readerActionFor(keyCode: Int, state: ReaderKeyState): ReaderAction? = when (
 
   else -> null
 }
+
+/**
+ * The same for the listening view. Its arrows go to the next and previous verse, as they skip in
+ * every other player, and Select pauses at once. With [hasButtons] they belong to the buttons.
+ * After the timer's [isEnded] there's nothing to pause or to skip.
+ */
+fun listeningActionFor(keyCode: Int, hasButtons: Boolean, isEnded: Boolean): ReaderAction? = when (keyCode) {
+  KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+    if (hasButtons) null else ReaderAction.PLAY_OR_PAUSE
+
+  KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (hasButtons) null else ReaderAction.SHOW_CONTROLS
+  KeyEvent.KEYCODE_DPAD_RIGHT -> if (hasButtons) null else ReaderAction.NEXT_RECITED_VERSE
+  KeyEvent.KEYCODE_DPAD_LEFT -> if (hasButtons) null else ReaderAction.PREVIOUS_RECITED_VERSE
+
+  KeyEvent.KEYCODE_MENU -> when {
+    isEnded -> ReaderAction.IGNORE
+    hasButtons -> ReaderAction.CLOSE_PANEL
+    else -> ReaderAction.SHOW_CONTROLS
+  }
+
+  KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP,
+  KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> ReaderAction.IGNORE
+
+  else -> readerActionFor(keyCode, ReaderKeyState(isPanelOpen = hasButtons, isRecitationOn = !isEnded))
+}

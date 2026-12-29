@@ -299,6 +299,7 @@ class AudioService : Service(), Player.Listener {
     val receiver = ComponentName(this, MediaButtonReceiver::class.java)
     mediaSession = MediaSessionCompat(appContext, "QuranMediaSession", receiver, null)
     mediaSession.setCallback(MediaSessionCallback(), serviceHandler)
+    mediaSession.setSessionActivity(notificationPendingIntent)
     val channelName = getString(R.string.notification_channel_audio)
     setupNotificationChannel(
       notificationManager, NOTIFICATION_CHANNEL_ID, channelName

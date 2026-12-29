@@ -20,6 +20,7 @@ import dev.zacsweers.metro.ContributesTo
 @ContributesTo(AppScope::class)
 interface TvPlaybackComponent {
   val audioStatusRepository: AudioStatusRepository
+  val recitationTimer: RecitationTimer
 }
 
 /**
@@ -52,7 +53,9 @@ class TvPlayback(private val application: Application) : AudioDeviceCallback(), 
   override fun onActivityStopped(activity: Activity) {
     if (!activity.isFinishing) return
     screens -= activity
-    if (screens.isEmpty() && status() != null) send(AudioService.ACTION_STOP)
+    if (screens.isNotEmpty()) return
+    component.recitationTimer.turnOff()
+    if (status() != null) send(AudioService.ACTION_STOP)
   }
 
   // a screen that the system took away to save memory wasn't left by anyone
@@ -65,11 +68,11 @@ class TvPlayback(private val application: Application) : AudioDeviceCallback(), 
   override fun onActivityPaused(activity: Activity) = Unit
   override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
+  private val component get() = (application as QuranApplication).applicationComponent as TvPlaybackComponent
+
   /** Null when nothing is being recited. */
-  private fun status(): PlaybackStatus? {
-    val component = (application as QuranApplication).applicationComponent as TvPlaybackComponent
-    return (component.audioStatusRepository.audioPlaybackFlow.value as? AudioStatus.Playback)?.playbackStatus
-  }
+  private fun status(): PlaybackStatus? =
+    (component.audioStatusRepository.audioPlaybackFlow.value as? AudioStatus.Playback)?.playbackStatus
 
   private fun send(action: String) {
     application.startService(Intent(application, AudioService::class.java).setAction(action))

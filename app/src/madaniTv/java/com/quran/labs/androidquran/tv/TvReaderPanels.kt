@@ -129,7 +129,8 @@ class PlayerActions(
   val changeRepeat: () -> Unit = {},
   val changeSpeed: () -> Unit = {},
   val showReciters: () -> Unit = {},
-  val chooseReciter: (QariItem) -> Unit = {}
+  val chooseReciter: (QariItem) -> Unit = {},
+  val listen: () -> Unit = {}
 )
 
 const val TAG_PLAY = "button_play"
@@ -139,8 +140,9 @@ internal const val TAG_PREVIOUS = "button_previous_verse"
 internal const val TAG_NEXT = "button_next_verse"
 internal const val TAG_REPEAT = "button_repeat"
 internal const val TAG_SPEED = "button_speed"
+internal const val TAG_LISTEN = "button_listen"
 
-private val PLAYER_TAGS = listOf(TAG_STOP, TAG_PREVIOUS, TAG_PLAY, TAG_NEXT, TAG_REPEAT, TAG_SPEED)
+private val PLAYER_TAGS = listOf(TAG_STOP, TAG_PREVIOUS, TAG_PLAY, TAG_NEXT, TAG_REPEAT, TAG_SPEED, TAG_LISTEN)
 
 internal val PanelColor = Color(0xFA171E25)
 // lets the verses show faintly through the bars, and still leaves the names on them easy to read
@@ -151,7 +153,7 @@ private val FocusedColor = Color(0xFFEAF2F5)
 private val FocusedTextColor = Color(0xFF12181D)
 
 internal val PanelShape = RoundedCornerShape(13.dp)
-private val ButtonShape = RoundedCornerShape(8.dp)
+internal val ButtonShape = RoundedCornerShape(8.dp)
 
 // what the bars add to the safe area around their buttons, which are what must never be cut off
 internal val PanelMargin = 30.dp
@@ -245,7 +247,7 @@ fun ReaderPanels(
       ReciterList(reciters, reciterId, isReciters, actions.chooseReciter)
     }
 
-    Message(message, isControls, Modifier.align(Alignment.BottomCenter))
+    Message(message, if (isControls) 92.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
   }
 }
 
@@ -290,12 +292,14 @@ private fun Panel(
  * sized for it, and would be cut off if it grew with the TV's own setting for larger text.
  */
 @Composable
-private fun FixedTextSize(content: @Composable () -> Unit) {
+internal fun FixedTextSize(content: @Composable () -> Unit) {
   val density = LocalDensity.current
   CompositionLocalProvider(
     LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f)), content = content
   )
 }
+
+internal suspend fun withFrame() = withFrameNanos { }
 
 /** Runs again if a panel is reopened while it's still sliding away. */
 @Composable
@@ -303,7 +307,7 @@ private fun InitialFocus(isOpen: Boolean, requester: () -> FocusRequester) {
   LaunchedEffect(isOpen) {
     if (isOpen) {
       // a panel that's closing gives up the focus first, which would otherwise take it from this one
-      withFrameNanos { }
+      withFrame()
       requester().requestFocus()
     }
   }
@@ -553,6 +557,7 @@ private fun RowScope.PlayerButtons(
       TAG_SPEED, QuranIcons.Speed, stringResource(AudioBarR.string.audio_playback_speed), actions.changeSpeed,
       value = player.speed.takeIf { it != 1f }?.toString()
     )
+    button(TAG_LISTEN, TvIcons.Headphones, stringResource(R.string.tv_listen), actions.listen)
   }
 }
 
@@ -649,14 +654,14 @@ private fun ReciterList(
   LaunchedEffect(isOpen, reciters.isNotEmpty()) {
     if (isOpen && reciters.isNotEmpty()) {
       listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0))
-      withFrameNanos { }
+      withFrame()
       selected.requestFocus()
     }
   }
 }
 
 @Composable
-private fun Message(message: String?, isAboveBar: Boolean, modifier: Modifier) {
+internal fun Message(message: String?, bottom: Dp, modifier: Modifier) {
   var shown by remember { mutableStateOf("") }
   if (message != null) shown = message
   AnimatedVisibility(message != null, modifier, fadeIn(tween(ENTER_MS)), fadeOut(tween(EXIT_MS))) {
@@ -666,7 +671,7 @@ private fun Message(message: String?, isAboveBar: Boolean, modifier: Modifier) {
       align = TextAlign.Center,
       modifier = Modifier
         .padding(horizontal = 48.dp)
-        .padding(bottom = if (isAboveBar) 92.dp else 27.dp)
+        .padding(bottom = bottom)
         .background(PanelColor, PanelShape)
         .padding(horizontal = 20.dp, vertical = 12.dp)
         .testTag("reader_message")
@@ -676,7 +681,7 @@ private fun Message(message: String?, isAboveBar: Boolean, modifier: Modifier) {
 
 /** The focused button is the only bright thing on the panels, which shows from across a room. */
 @Composable
-private fun FocusButton(
+internal fun FocusButton(
   tag: String,
   isOpen: Boolean,
   onClick: () -> Unit,
@@ -685,6 +690,7 @@ private fun FocusButton(
   padding: PaddingValues,
   onFocus: (Boolean) -> Unit = {},
   contentKey: Any? = null,
+  restingColor: Color = TextColor,
   content: @Composable (Color, Float) -> Unit
 ) {
   val interactions = remember { MutableInteractionSource() }
@@ -693,7 +699,7 @@ private fun FocusButton(
     if (isFocused) FocusedColor else FocusedColor.copy(alpha = 0f), tween(FOCUS_MS), label = "background"
   )
   val color by animateColorAsState(
-    if (isFocused) FocusedTextColor else TextColor, tween(FOCUS_MS), label = "color"
+    if (isFocused) FocusedTextColor else restingColor, tween(FOCUS_MS), label = "color"
   )
   val scale by animateFloatAsState(if (isFocused) 1.1f else 1f, tween(FOCUS_MS), label = "scale")
   val currentOnFocus by rememberUpdatedState(onFocus)
@@ -743,7 +749,7 @@ internal fun Label(
 }
 
 @Composable
-private fun PanelIcon.painter(): Painter = when (this) {
+internal fun PanelIcon.painter(): Painter = when (this) {
   is PanelIcon.Vector -> rememberVectorPainter(image)
   is PanelIcon.Resource -> painterResource(id)
 }

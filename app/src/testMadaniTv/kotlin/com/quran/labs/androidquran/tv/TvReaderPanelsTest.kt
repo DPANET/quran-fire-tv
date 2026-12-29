@@ -851,7 +851,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       "button_view", "button_page_color", "button_settings"
     )
     val PLAYER = listOf(
-      "button_stop", "button_previous_verse", TAG_PLAY, "button_next_verse", "button_repeat", "button_speed"
+      "button_stop", "button_previous_verse", TAG_PLAY, "button_next_verse", "button_repeat", "button_speed",
+      TAG_LISTEN
     )
   }
   // endregion

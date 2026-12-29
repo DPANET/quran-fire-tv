@@ -97,4 +97,31 @@ class ReaderKeysTest {
     assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_RIGHT, rightIsNext)).isEqualTo(ReaderAction.NEXT_VERSE)
     assertThat(readerActionFor(KeyEvent.KEYCODE_DPAD_LEFT, rightIsNext)).isEqualTo(ReaderAction.PREVIOUS_VERSE)
   }
+
+  @Test
+  fun `in the listening view select pauses and the arrows skip`() {
+    fun action(key: Int) = listeningActionFor(key, hasButtons = false, isEnded = false)
+    assertThat(action(KeyEvent.KEYCODE_DPAD_CENTER)).isEqualTo(ReaderAction.PLAY_OR_PAUSE)
+    assertThat(action(KeyEvent.KEYCODE_DPAD_RIGHT)).isEqualTo(ReaderAction.NEXT_RECITED_VERSE)
+    assertThat(action(KeyEvent.KEYCODE_DPAD_LEFT)).isEqualTo(ReaderAction.PREVIOUS_RECITED_VERSE)
+    assertThat(action(KeyEvent.KEYCODE_DPAD_UP)).isEqualTo(ReaderAction.SHOW_CONTROLS)
+    assertThat(action(KeyEvent.KEYCODE_DPAD_DOWN)).isEqualTo(ReaderAction.SHOW_CONTROLS)
+    assertThat(action(KeyEvent.KEYCODE_CHANNEL_UP)).isEqualTo(ReaderAction.IGNORE)
+    assertThat(action(KeyEvent.KEYCODE_VOLUME_UP)).isNull()
+    assertThat(action(KeyEvent.KEYCODE_BACK)).isNull()
+  }
+
+  @Test
+  fun `the buttons of the listening view get the arrows and select, but not the player keys`() {
+    listOf(
+      KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP,
+      KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER
+    ).forEach { assertThat(listeningActionFor(it, hasButtons = true, isEnded = false)).isNull() }
+    assertThat(listeningActionFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, hasButtons = true, isEnded = false))
+      .isEqualTo(ReaderAction.NEXT_RECITED_VERSE)
+    assertThat(listeningActionFor(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, hasButtons = true, isEnded = true))
+      .isEqualTo(ReaderAction.IGNORE)
+    assertThat(listeningActionFor(KeyEvent.KEYCODE_MENU, hasButtons = true, isEnded = false))
+      .isEqualTo(ReaderAction.CLOSE_PANEL)
+  }
 }

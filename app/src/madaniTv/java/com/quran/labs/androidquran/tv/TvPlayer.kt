@@ -49,7 +49,8 @@ class TvPlayer @Inject constructor(
   private val audioUtils: AudioUtils,
   private val quranInfo: QuranInfo,
   private val settings: QuranSettings,
-  private val quranDisplayData: QuranDisplayData
+  private val quranDisplayData: QuranDisplayData,
+  internal val timer: RecitationTimer
 ) : AudioPresenterScreen {
   private lateinit var context: Context
   private var onStarting: () -> Unit = {}
@@ -137,7 +138,24 @@ class TvPlayer @Inject constructor(
 
   fun unbind() = presenter.unbind(this)
 
-  fun play(from: SuraAyah, isDualPages: Boolean) {
+  /** Carries on after what the timer ended, the way it was being recited. Returns where it starts. */
+  fun playAfter(end: TimerEnd, isDualPages: Boolean): SuraAyah =
+    quranInfo.verseAfter(end.verse, MissingSuras.of(qariManager.currentQari().id)).also { playAgain(it, end, isDualPages) }
+
+  fun playAgain(from: SuraAyah, end: TimerEnd, isDualPages: Boolean) {
+    timer.startAgain()
+    play(from, isDualPages, end.repeat, end.speed)
+  }
+
+  /** The sura that [playAfter] starts with when [verse] is the last one of its own. */
+  fun suraAfter(verse: SuraAyah): Int = suraAfter(verse.sura, MissingSuras.of(qariManager.currentQari().id))
+
+  fun play(
+    from: SuraAyah,
+    isDualPages: Boolean,
+    repeat: Int = playback?.audioRequest?.repeatInfo ?: 0,
+    speed: Float = playback?.audioRequest?.playbackSpeed ?: 1f
+  ) {
     val page = quranInfo.getPageFromSuraAyah(from.sura, from.ayah)
     // two pages start with the right one
     val firstPage = if (isDualPages) {
@@ -161,10 +179,10 @@ class TvPlayer @Inject constructor(
       from,
       end,
       qari,
-      verseRepeat = playback?.audioRequest?.repeatInfo ?: 0,
+      verseRepeat = repeat,
       rangeRepeat = 0,
       enforceRange = false,
-      playbackSpeed = playback?.audioRequest?.playbackSpeed ?: 1f,
+      playbackSpeed = speed,
       shouldStream = settings.shouldStream()
     )
   }
@@ -179,11 +197,15 @@ class TvPlayer @Inject constructor(
 
   fun resume() = send(AudioService.ACTION_PLAYBACK)
 
-  fun nextVerse() = send(AudioService.ACTION_SKIP)
+  fun nextVerse() = send(if (timer.allowNext()) AudioService.ACTION_SKIP else AudioService.ACTION_STOP)
 
-  fun previousVerse() = send(AudioService.ACTION_REWIND)
+  fun previousVerse() {
+    timer.allowPrevious()
+    send(AudioService.ACTION_REWIND)
+  }
 
   fun stop() {
+    timer.turnOff()
     if (isWaitingForDownload) {
       isWaitingForDownload = false
       context.startService(

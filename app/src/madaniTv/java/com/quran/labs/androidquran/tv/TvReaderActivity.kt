@@ -14,15 +14,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.descendants
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.NonRestoringViewPager
@@ -38,6 +42,7 @@ import com.quran.data.model.bookmark.ReadingBookmarkType
 import com.quran.data.model.bookmark.isAt
 import com.quran.data.model.selection.AyahSelection
 import com.quran.data.model.selection.startSuraAyah
+import com.quran.data.source.UthmaniAyahTextSource
 import com.quran.labs.androidquran.QuranApplication
 import com.quran.labs.androidquran.QuranPreferenceActivity
 import com.quran.labs.androidquran.R
@@ -51,6 +56,7 @@ import com.quran.labs.androidquran.data.QuranDisplayData
 import com.quran.labs.androidquran.di.component.activity.PagerActivityComponent
 import com.quran.labs.androidquran.feature.reading.bridge.DownloadBridge
 import com.quran.labs.androidquran.feature.reading.presenter.RecentPagePresenter
+import com.quran.labs.androidquran.model.translation.TranslationVerseLoader
 import com.quran.labs.androidquran.presenter.translation.InlineTranslationPresenterFactory
 import com.quran.labs.androidquran.presenter.translationlist.TranslationListPresenter
 import com.quran.labs.androidquran.service.QuranDownloadService
@@ -64,6 +70,7 @@ import com.quran.labs.androidquran.ui.helpers.QuranPage
 import com.quran.labs.androidquran.ui.helpers.QuranPageAdapter
 import com.quran.labs.androidquran.ui.translation.TranslationPlace
 import com.quran.labs.androidquran.ui.translation.TranslationAdapter
+import com.quran.labs.androidquran.ui.util.TypefaceManager
 import com.quran.labs.androidquran.util.AudioUtils
 import com.quran.labs.androidquran.util.QuranFileUtils
 import com.quran.labs.androidquran.util.QuranScreenInfo
@@ -73,6 +80,7 @@ import com.quran.mobile.di.QuranReadingActivityComponent
 import com.quran.mobile.di.QuranReadingActivityComponentProvider
 import com.quran.mobile.di.QuranReadingPageComponent
 import com.quran.mobile.di.QuranReadingPageComponentProvider
+import com.quran.mobile.feature.audiobar.R as AudioBarR
 import com.quran.mobile.feature.pagetheme.PageThemeConstants
 import com.quran.mobile.feature.translation.inline.InlineTranslationState
 import com.quran.mobile.linebyline.data.model.PageModel
@@ -86,6 +94,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -119,6 +129,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   @Inject lateinit var audioUtils: AudioUtils
   @Inject lateinit var qariManager: CurrentQariManager
   @Inject lateinit var player: TvPlayer
+  @Inject lateinit var arabicText: UthmaniAyahTextSource
+  @Inject lateinit var translationLoader: TranslationVerseLoader
 
   override val pagerActivityComponent: PagerActivityComponent by lazy {
     (application as QuranApplication).applicationComponent
@@ -161,6 +173,18 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   /** The same, for the tafsir of the selected verse. */
   private var isWaitingForTafsir = false
+
+  /** The same, for the translation in the listening view. */
+  private var isWaitingForListeningTranslation = false
+
+  internal lateinit var listening: TvListening
+    private set
+  private var listeningVerse by mutableStateOf<ListeningVerse?>(null)
+  private var isListeningTranslated by mutableStateOf(false)
+
+  /** Goes up with each finished download, which can be the text of the verses. */
+  private val downloads = MutableStateFlow(0)
+  private val verseFont by lazy { FontFamily(TypefaceManager.getUthmaniTypeface(this)) }
 
   private val tafsirVerse = MutableStateFlow<VerseRange?>(null)
   private val tafsirScrolls =
@@ -207,6 +231,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
     lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
 
+    isListeningTranslated = prefs.getBoolean(PREF_LISTENING_TRANSLATION, false)
+    listening = TvListening(lifecycleScope, player, { isDualPages }, ::isScreenReaderOn, ::onListeningChange)
+
     setUpViews()
     onBackPressedDispatcher.addCallback(this) { onBack() }
 
@@ -217,8 +244,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       showTranslation(savedInstanceState.getBoolean(STATE_TRANSLATION))
       isWaitingForTranslation = savedInstanceState.getBoolean(STATE_WAITING_FOR_TRANSLATION)
       isWaitingForTafsir = savedInstanceState.getBoolean(STATE_WAITING_FOR_TAFSIR)
+      isWaitingForListeningTranslation = savedInstanceState.getBoolean(STATE_WAITING_FOR_LISTENING)
       showPage(savedInstanceState.getInt(STATE_PAGE, 1), animate = false)
       savedInstanceState.getIntArray(STATE_VERSE)?.let { (sura, ayah) -> select(SuraAyah(sura, ayah)) }
+      if (savedInstanceState.getBoolean(STATE_LISTENING)) listening.open()
     }
 
     lifecycleScope.launch {
@@ -229,9 +258,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     downloadBridge.subscribeToDownloads {
       refreshPages()
       reloadTranslations()
+      downloads.value++
     }
     watchTranslations()
     startPlayer()
+    startListening()
     lifecycleScope.launch { downloadVersePositionsIfNeeded() }
   }
 
@@ -294,6 +325,16 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           actions = playerActions,
           firstFocus = firstFocus
         )
+        ListeningView(
+          listening = listening,
+          verse = listeningVerse,
+          verseFont = verseFont,
+          texts = listeningTexts(),
+          buttons = listeningButtons(),
+          timerOptions = TimerChoice.entries.map { TimerOption(it, timerName(it)) },
+          player = playerState,
+          message = message
+        )
       }
     }, FrameLayout.LayoutParams(MATCH, MATCH))
     setContentView(root)
@@ -345,6 +386,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (sura > 0 && ayah > 0) {
       showPage(quranInfo.getPageFromSuraAyah(sura, ayah), animate = false)
       highlightBriefly(SuraAyah(sura, ayah))
+    } else if (!intent.hasExtra(EXTRA_PAGE) && player.isActive) {
+      // from the TV's own card of what's playing, which can't say where the recitation is
+      clearSelection()
+      player.currentVerse?.let { showPage(pageOf(it), animate = false) }
     } else {
       showPage(intent.getIntExtra(EXTRA_PAGE, Constants.PAGES_FIRST), animate = false)
     }
@@ -499,7 +544,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     changeRepeat = remembering(TAG_REPEAT) { player.changeRepeat() },
     changeSpeed = remembering(TAG_SPEED) { player.changeSpeed() },
     showReciters = remembering(TAG_RECITER, ::showReciters),
-    chooseReciter = ::chooseReciter
+    chooseReciter = ::chooseReciter,
+    listen = remembering(TAG_LISTEN) { listening.open() }
   )
 
   private fun remembering(tag: String, onClick: () -> Unit): () -> Unit = {
@@ -535,6 +581,163 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
   // endregion
 
+  // region Listening
+
+  private fun startListening() {
+    listening.start()
+    lifecycleScope.launch {
+      combine(
+        snapshotFlow { listening.verse.takeIf { listening.isOpen } }, snapshotFlow { isListeningTranslated }, downloads
+      ) { verse, isTranslated, _ -> verse?.let { it to isTranslated } }
+        .filterNotNull()
+        // the verse and its translation change together, and until then the last ones stay
+        .collectLatest { (verse, isTranslated) -> listeningVerse = loadVerse(verse, isTranslated) }
+    }
+    lifecycleScope.launch {
+      // on the pages a line of text is enough, and it waits for someone to be there
+      repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        player.timer.state.collect { timer ->
+          timer.end?.takeUnless { listening.isOpen }?.let {
+            player.timer.turnOff()
+            showMessage("${endTitle(it)}\n${endSubtitle(it)}")
+          }
+        }
+      }
+    }
+  }
+
+  private fun onListeningChange(isOpen: Boolean) {
+    closePanel()
+    message = null
+    viewPager.visibility = if (isOpen) View.INVISIBLE else View.VISIBLE
+    if (isOpen) {
+      // the pages follow the recitation behind it, to be at its verse afterwards
+      clearSelection()
+      listening.verse?.let(::showVersePage)
+      lifecycleScope.launch { downloadVerseTextIfNeeded() }
+    }
+  }
+
+  private suspend fun loadVerse(verse: SuraAyah, isTranslated: Boolean): ListeningVerse {
+    val arabic = arabicText.getUthmaniVerses(verse, verse).firstOrNull()?.text
+    // the font draws the numbers as the marks between the verses
+    val text = arabic?.let { "$it ${verse.ayah.toVerseMark()}" } ?: verseTitle(verse)
+    val translations = if (isTranslated) {
+      val installed = listeningTranslations()
+      val active = installed.filter { it in quranSettings.activeTranslations }.ifEmpty { installed.take(1) }
+      if (active.isEmpty()) emptyList() else {
+        translationLoader.load(VerseRange(verse.sura, verse.ayah, verse.sura, verse.ayah, 1), active, includeArabic = false)
+          .verses.flatMap { it.translations }.map { it.withoutFootnotes() }
+      }
+    } else {
+      emptyList()
+    }
+    return ListeningVerse(verse, text, translations)
+  }
+
+  /** The Arabic ones are all books of tafsir, which are for reading and not for a view like this. */
+  private suspend fun listeningTranslations(): List<String> =
+    translationListPresenter.translations().first().filter { it.languageCode != "ar" }.map { it.filename }
+
+  private fun toggleListeningTranslation() {
+    if (isListeningTranslated) return showListeningTranslation(false)
+    lifecycleScope.launch {
+      if (listeningTranslations().isNotEmpty()) {
+        showListeningTranslation(true)
+      } else {
+        isWaitingForListeningTranslation = true
+        showTafsirList()
+      }
+    }
+  }
+
+  private fun showListeningTranslation(isTranslated: Boolean) {
+    isListeningTranslated = isTranslated
+    prefs.edit { putBoolean(PREF_LISTENING_TRANSLATION, isTranslated) }
+  }
+
+  private fun listeningTexts(): ListeningTexts {
+    val end = listening.timerState.end
+    return ListeningTexts(
+      title = listening.verse?.let { quranDisplayData.getSuraName(this, it.sura, true) }.orEmpty(),
+      subtitle = reciter,
+      endTitle = end?.let(::endTitle),
+      endSubtitle = end?.let(::endSubtitle).orEmpty()
+    )
+  }
+
+  private fun endTitle(end: TimerEnd): String =
+    if (end.isEndOfSura) getString(R.string.tv_sura_finished, suraName(end.verse.sura)) else getString(R.string.tv_timer_ended)
+
+  private fun endSubtitle(end: TimerEnd): String = if (end.isEndOfSura) reciter else getString(
+    R.string.tv_timer_ended_at, suraName(end.verse.sura), QuranUtils.getLocalizedNumber(end.verse.ayah)
+  )
+
+  private fun suraName(sura: Int) = quranDisplayData.getSuraName(this, sura, false)
+
+  private fun listeningButtons(): List<ListeningButton> {
+    val timer = listening.timerState
+    val end = timer.end
+    val timerValue = timerName(timer.choice, if (end == null) timer.minutesLeft else timer.choice.minutes)
+    val timerButton = ListeningButton(
+      PanelButton(
+        TAG_TIMER, getString(R.string.tv_timer_value, timerValue), PanelIcon.Vector(TvIcons.Timer), listening::showTimer
+      ),
+      isOn = timer.choice != TimerChoice.OFF,
+      value = timerValue.takeIf { timer.choice != TimerChoice.OFF }
+    )
+    val pages = ListeningButton(button(TAG_PAGES, R.string.tv_show_pages, QuranIcons.MenuBook, listening::close))
+    return when {
+      end == null -> {
+        val isPlaying = (playerState as? PlayerState.Active)?.isPlaying == true
+        listOf(
+          ListeningButton(
+            button(
+              TAG_PLAY, if (isPlaying) AudioBarR.string.audio_pause else AudioBarR.string.audio_play,
+              if (isPlaying) QuranIcons.Pause else QuranIcons.PlayArrow, listening::playOrPause
+            )
+          ),
+          timerButton,
+          ListeningButton(
+            button(
+              TAG_TRANSLATION,
+              if (isListeningTranslated) R.string.tv_translation_on else R.string.tv_translation_off,
+              TvIcons.Globe, ::toggleListeningTranslation
+            ),
+            isOn = isListeningTranslated
+          ),
+          pages
+        )
+      }
+
+      end.isEndOfSura -> listOf(
+        ListeningButton(
+          PanelButton(
+            TAG_PLAY, getString(R.string.tv_play_sura, suraName(player.suraAfter(end.verse))),
+            PanelIcon.Vector(QuranIcons.PlayArrow), listening::playNext
+          )
+        ),
+        ListeningButton(button("listening_again", R.string.tv_play_again, QuranIcons.Repeat, listening::playSuraAgain)),
+        pages
+      )
+
+      else -> listOf(
+        ListeningButton(button(TAG_PLAY, R.string.tv_continue, QuranIcons.PlayArrow, listening::playNext)),
+        timerButton,
+        pages
+      )
+    }
+  }
+
+  private fun timerName(choice: TimerChoice, minutes: Int? = choice.minutes): String = when {
+    choice == TimerChoice.OFF -> getString(R.string.tv_timer_off)
+    choice == TimerChoice.END_OF_SURA -> getString(R.string.tv_timer_sura)
+    else -> (minutes ?: 0).let {
+      resources.getQuantityString(R.plurals.tv_timer_minutes, it, QuranUtils.getLocalizedNumber(it))
+    }
+  }
+  // endregion
+
   // region Remote
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -542,7 +745,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (event.action == KeyEvent.ACTION_UP && usedKeys.remove(event.keyCode)) return true
     if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
 
-    val action = readerActionFor(
+    val action = if (listening.isOpen) listening.actionFor(event.keyCode) else readerActionFor(
       event.keyCode,
       ReaderKeyState(
         isPanelOpen = panel !is ReaderPanel.None,
@@ -564,6 +767,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun perform(action: ReaderAction, isHeld: Boolean) {
     message = null
+    if (listening.isOpen) return listening.perform(action)
     when (action) {
       ReaderAction.NEXT_PAGE -> turnPage(1, isHeld)
       ReaderAction.PREVIOUS_PAGE -> turnPage(-1, isHeld)
@@ -602,6 +806,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun onBack() {
     when {
+      listening.isOpen -> listening.onBack()
       panel is ReaderPanel.Reciters -> openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
       panel !is ReaderPanel.None -> closePanel()
       selectedVerse != null -> clearSelection()
@@ -955,6 +1160,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun onUserActivity() {
     restartHideTimer()
+    listening.restartHideTimer()
     root.keepScreenOn = true
     screenOffJob?.cancel()
     // after this the TV's own screensaver takes over, so a still page doesn't mark the screen
@@ -980,6 +1186,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       isWaitingForTafsir = false
       if (hasTranslations == true) selectedVerse?.let(::openTafsir)
     }
+    if (isWaitingForListeningTranslation) {
+      isWaitingForListeningTranslation = false
+      lifecycleScope.launch { if (listeningTranslations().isNotEmpty()) showListeningTranslation(true) }
+    }
     onUserActivity()
     // the settings screen has the same choice of one or two pages
     if (isDualPages != QuranUtils.isDualPages(this, quranScreenInfo, false)) recreate()
@@ -998,6 +1208,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     outState.putBoolean(STATE_TRANSLATION, isTranslation)
     outState.putBoolean(STATE_WAITING_FOR_TRANSLATION, isWaitingForTranslation)
     outState.putBoolean(STATE_WAITING_FOR_TAFSIR, isWaitingForTafsir)
+    outState.putBoolean(STATE_WAITING_FOR_LISTENING, isWaitingForListeningTranslation)
+    outState.putBoolean(STATE_LISTENING, listening.isOpen)
     selectedVerse?.let { outState.putIntArray(STATE_VERSE, intArrayOf(it.sura, it.ayah)) }
     outState.putString(STATE_LAST_BUTTON, lastButton)
     outState.putString(STATE_SESSION, recentPagePresenter.sessionId)
@@ -1044,6 +1256,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val STATE_TRANSLATION = "translation"
     private const val STATE_WAITING_FOR_TRANSLATION = "waitingForTranslation"
     private const val STATE_WAITING_FOR_TAFSIR = "waitingForTafsir"
+    private const val STATE_WAITING_FOR_LISTENING = "waitingForListeningTranslation"
+    private const val STATE_LISTENING = "listening"
+    private const val PREF_LISTENING_TRANSLATION = "tvListeningTranslation"
     private const val PREF_GUIDE_SHOWN = "tvGuideShown"
     private const val POSITIONS_DOWNLOAD_KEY = "TV_VERSE_POSITIONS"
     private const val VERSE_TEXT_DOWNLOAD_KEY = "TV_VERSE_TEXT"
