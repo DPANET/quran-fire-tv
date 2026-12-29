@@ -1,0 +1,35 @@
+name: TV test file
+# puts the signed APK of a "TV release" run on the releases page, as a pre-release for testers
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The number of the TV release run
+        required: true
+      version:
+        description: Its version, such as 1.1
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish the test file
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9.]+$ ]] || { echo "Not a run and a version."; exit 1; }
+          read -r workflow result commit < <(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" -q '[.path, .conclusion, .head_sha] | join(" ")')
+          [ "$workflow $result" = ".github/workflows/fire_tv_release.yml success" ] || { echo "Not a finished TV release."; exit 1; }
+          gh run download "$RUN_ID" -n quran-tv
+          sha256sum quran-tv.apk
+          gh release create "tv-$VERSION-test" quran-tv.apk --prerelease --target "$commit" \
+            --title "Quran TV $VERSION (test version)" --notes "For testing on a TV."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
