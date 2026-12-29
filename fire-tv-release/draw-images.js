@@ -1,10 +1,11 @@
-// Draws the store pictures in the sizes that Amazon asks for: node draw-images.js "Quran" "TV"
+// Draws the store pictures in the sizes that Amazon and Google ask for: node draw-images.js "Quran" "TV"
 // Needs Playwright (https://playwright.dev). The colours are those of the app's icon.
 const path = require('path');
 const { chromium } = require('playwright');
 
 const [first = 'Quran', second = 'TV'] = process.argv.slice(2);
-const out = path.join(__dirname, 'listing', 'images');
+const amazon = path.join(__dirname, 'listing', 'images');
+const google = path.join(__dirname, 'google-play', 'images');
 
 const squares = (stroke, width) => `<g fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round">
   <rect x="22" y="22" width="56" height="56"/><rect x="22" y="22" width="56" height="56" transform="rotate(45 50 50)"/></g>`;
@@ -14,12 +15,13 @@ const mark = size => `<svg width="${size}" height="${size}" viewBox="0 0 100 100
   ${book}</svg>`;
 const back = 'background:linear-gradient(135deg,#0E2A30,#1B4A54)';
 
-const square = size => `<div style="width:${size}px;height:${size}px;${back};border-radius:${size * .18}px;
+const square = (size, corner = .18) => `<div style="width:${size}px;height:${size}px;${back};border-radius:${size * corner}px;
   display:flex;align-items:center;justify-content:center">${mark(size * .86)}</div>`;
 
-const tvIcon = `<div style="width:1280px;height:720px;${back};display:flex;align-items:center;justify-content:center;
-  gap:24px;font:600 132px 'DejaVu Sans',sans-serif;line-height:1.2;color:#F6F1E4">${mark(370)}
-  <span>${first}<br><span style="font-size:78px;color:#E8C77A">${second}</span></span></div>`;
+const banner = (width, height) => `<div style="width:${width}px;height:${height}px;${back};display:flex;
+  align-items:center;justify-content:center"><div style="display:flex;align-items:center;gap:24px;zoom:${height / 720};
+  font:600 132px 'DejaVu Sans',sans-serif;line-height:1.2;color:#F6F1E4">${mark(370)}
+  <span>${first}<br><span style="font-size:78px;color:#E8C77A">${second}</span></span></div></div>`;
 
 const leaf = lift => `M0 ${-lift} C-90 ${-60 - lift} -250 ${-70 - lift} -380 ${-20 - lift} L-340 ${-300 - lift}
   C-230 ${-345 - lift} -90 ${-335 - lift} 0 ${-280 - lift} Z`;
@@ -52,14 +54,18 @@ const background = `<div style="width:1920px;height:1080px;${back};position:rela
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  const draw = async (name, width, height, html, omitBackground = false) => {
+  const draw = async (out, name, width, height, html, omitBackground = false) => {
     await page.setViewportSize({ width, height });
     await page.setContent(`<body style="margin:0">${html}`);
     await page.screenshot({ path: path.join(out, `${name}.png`), omitBackground });
   };
-  await draw('firetv-icon-1280x720', 1280, 720, tvIcon);
-  await draw('firetv-background-1920x1080', 1920, 1080, background);
-  await draw('icon-512x512', 512, 512, square(512), true);
-  await draw('icon-114x114', 114, 114, square(114), true);
+  await draw(amazon, 'firetv-icon-1280x720', 1280, 720, banner(1280, 720));
+  await draw(amazon, 'firetv-background-1920x1080', 1920, 1080, background);
+  await draw(amazon, 'icon-512x512', 512, 512, square(512), true);
+  await draw(amazon, 'icon-114x114', 114, 114, square(114), true);
+  // Google rounds the icon's corners itself
+  await draw(google, 'icon-512x512', 512, 512, square(512, 0));
+  await draw(google, 'tv-banner-1280x720', 1280, 720, banner(1280, 720));
+  await draw(google, 'feature-graphic-1024x500', 1024, 500, banner(1024, 500));
   await browser.close();
 })();

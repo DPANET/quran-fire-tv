@@ -77,7 +77,7 @@ android {
       applicationId = "com.quran.labs.androidquran"
     }
 
-    // the Fire TV app: the same pages and data as madani, with its own screens
+    // the TV app: the same pages and data as madani, with its own screens
     create("madaniTv") {
       applicationId = "com.qurantv.reader"
       // its own numbers, as it has its own store page. Each upload needs a higher code.
@@ -117,6 +117,9 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
   }
+
+  // Google Play would only send the device's own languages, but the settings offer Arabic to everyone
+  bundle.language.enableSplit = false
 
   testOptions {
     unitTests {

@@ -1,4 +1,4 @@
-name: Fire TV release
+name: TV release
 on:
   workflow_dispatch:
     inputs:
@@ -54,7 +54,9 @@ jobs:
           KEYSTORE: ${{ secrets.TV_KEYSTORE_BASE64 }}
 
       - name: Build
-        run: ./gradlew :app:assembleMadaniTvRelease -PdisableFirebase
+        run: >
+          ./gradlew -PdisableFirebase :app:assembleMadaniTvRelease
+          :app:bundleMadaniTvRelease :app:packageMadaniTvReleaseUniversalApk
         env:
           ORG_GRADLE_PROJECT_STORE_FILE: ${{ runner.temp }}/key.p12
           ORG_GRADLE_PROJECT_STORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
@@ -70,11 +72,23 @@ jobs:
           mv app/build/outputs/apk/madaniTv/release/app-madaniTv-release.apk quran-tv.apk
           bash fire-tv-release/check-apk.sh quran-tv.apk
 
-      - name: Offer the APK
+      - name: Check the bundle for Google Play
+        run: |
+          mv app/build/outputs/bundle/madaniTvRelease/app-madaniTv-release.aab quran-tv.aab
+          mv app/build/outputs/apk_from_bundle/madaniTvRelease/*.apk from-bundle.apk
+          bash fire-tv-release/check-bundle.sh quran-tv.aab from-bundle.apk quran-tv.apk
+
+      - name: Offer the APK for Amazon
         uses: actions/upload-artifact@v7
         with:
           name: quran-tv
           path: quran-tv.apk
+
+      - name: Offer the bundle for Google Play
+        uses: actions/upload-artifact@v7
+        with:
+          name: quran-tv-google-play
+          path: quran-tv.aab
 
       - name: Send to Amazon as a draft
         if: inputs.draft

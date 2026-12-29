@@ -6,7 +6,7 @@
 
 **Read and listen to the Quran on your TV.**
 
-A free Quran app for Amazon Fire TV, made for the remote. No ads and no account.
+A free Quran app for Amazon Fire TV and Google TV, made for the remote. No ads and no account.
 
 </div>
 

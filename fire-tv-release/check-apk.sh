@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks what Amazon would turn an APK down for: bash check-apk.sh quran-tv.apk
+# Checks what a store would turn an APK down for: bash check-apk.sh quran-tv.apk
 # Needs the Android SDK, in ANDROID_HOME.
 set -euo pipefail
 apk="$1"
