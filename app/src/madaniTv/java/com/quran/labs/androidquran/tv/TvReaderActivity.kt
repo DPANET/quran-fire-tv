@@ -187,7 +187,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   /** The sura last jumped to. Two can start on one screen, so the page alone doesn't tell. */
   private var jumpedToSura: Int? = null
 
-  /** The verse that each of the two translated pages was left at. */
+  /** The verse that each of the two pages was left at. */
   private val versesLeft = mutableMapOf<Int, SuraAyah>()
 
   /** Keys whose press was used here, so that their release doesn't click whatever got the focus. */
@@ -602,7 +602,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun turnPage(direction: Int, isHeld: Boolean) {
     // holding the button is for going far, so it doesn't stop at each of the two
-    if (isDualPages && isTranslation && !isHeld) {
+    if (isDualPages && !isHeld && (isTranslation || selectedVerse != null)) {
       moveToPage(direction)
       return
     }
@@ -613,8 +613,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
 
   /**
-   * Translated pages scroll one by one, so the arrows go to the other of the two before they turn
-   * them. Going back to a page returns to the verse that was left there.
+   * With a verse selected the arrows go to the other of the two pages before they turn them, or it
+   * would be skipped. Translated pages also scroll one by one, so there they always do. Going back
+   * to a page returns to the verse that was left there.
    */
   private fun moveToPage(direction: Int) {
     val verse = selectedVerse ?: player.currentVerse?.takeIf { player.isActive }

@@ -93,10 +93,40 @@ abstract class TvReaderActivityTest : TvReaderTestBase() {
   }
 
   @Test
-  fun `turning the page moves the selection to its first verse`() {
+  fun `with a verse selected, the arrows go to the other page before they turn both`() {
+    open(page = 1)
+    repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+    press(KeyEvent.KEYCODE_DPAD_LEFT)
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 1))
+    assertThat(reader.currentPage).isEqualTo(1)
+    // back to the verse that was left there
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(1, 3))
+    repeat(2) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 6))
+    assertThat(reader.currentPage).isEqualTo(3)
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 1))
+    assertThat(reader.currentPage).isEqualTo(1)
+  }
+
+  @Test
+  fun `without a selected verse the arrows turn both pages again`() {
     open(page = 1)
     press(KeyEvent.KEYCODE_DPAD_DOWN)
+    back()
+    assertThat(reader.selectedVerse).isNull()
     press(KeyEvent.KEYCODE_DPAD_LEFT)
+    assertThat(reader.currentPage).isEqualTo(3)
+  }
+
+  @Test
+  fun `holding turns both pages at a time with a verse selected too`() {
+    open(page = 1)
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    reader.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 1))
+    settle()
+    assertThat(reader.currentPage).isEqualTo(3)
     assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 6))
   }
 
