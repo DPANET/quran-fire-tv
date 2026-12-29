@@ -9,9 +9,15 @@ import com.quran.mobile.common.download.Downloader
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 
-/** The suras that a reciter hasn't recorded, which the phone app has no notion of. */
+/**
+ * The suras that a reciter hasn't recorded, which the phone app has no notion of. They mustn't be
+ * asked for: MP3Quran answers with another reciter's voice.
+ */
 object MissingSuras {
-  private val byReciter = mapOf(1022 to setOf(33, 37, 40, 46))
+  private val byReciter = mapOf(
+    1022 to setOf(33, 37, 40, 46),
+    1023 to setOf(9, 14, 16, 17, 23, 24, 33)
+  )
 
   fun of(reciter: Int): Set<Int> = byReciter[reciter].orEmpty()
 

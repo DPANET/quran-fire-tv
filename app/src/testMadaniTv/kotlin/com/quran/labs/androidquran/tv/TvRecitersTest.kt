@@ -39,9 +39,9 @@ class TvRecitersTest {
   private val added = qaris().filter { it.id > 1000 }
 
   @Test
-  fun `the original reciters stay, and twenty-two are added`() {
+  fun `the original reciters stay, and twenty-three are added`() {
     assertThat(qaris().map { it.id }).containsAtLeast(0, 1, 2)
-    assertThat(added).hasSize(22)
+    assertThat(added).hasSize(23)
     assertThat(added.all { it.isGapless && !it.hasGaplessAlternative }).isTrue()
   }
 
@@ -121,9 +121,9 @@ class TvRecitersTest {
   }
 
   @Test
-  fun `only one reciter lacks suras`() {
+  fun `two reciters lack suras`() {
     assertThat(qaris().filter { MissingSuras.of(it.id).isNotEmpty() }.map { it.path })
-      .containsExactly("mp3quran_ahmad_hudhayfi")
+      .containsExactly("mp3quran_ahmad_hudhayfi", "mp3quran_ahmad_humaid")
   }
 
   @Test

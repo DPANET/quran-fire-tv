@@ -225,6 +225,15 @@
       "path": "mp3quran_ahmad_hudhayfi",
       "hasGaplessAlternative": false,
       "db": "mp3quran_ahmad_hudhayfi"
+    },
+    {
+      "id": 1023,
+      "nameResource": "qari_tv_ahmad_humaid",
+      "url": "https://cdn.mp3quran.net/audio/ahmad-humaid/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_ahmad_humaid",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_ahmad_humaid"
     }
   ]
 }
