@@ -30,6 +30,15 @@ import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.service.AudioService
 import com.quran.labs.androidquran.service.QuranDownloadService
 import com.quran.labs.androidquran.ui.TranslationManagerActivity
+import com.quran.data.model.bookmark.AyahReadingBookmark
+import com.quran.data.model.bookmark.EmptyReadingBookmark
+import com.quran.data.model.bookmark.PageReadingBookmark
+import com.quran.data.model.bookmark.ReadingBookmarkTarget
+import com.quran.data.model.bookmark.ReadingBookmarkType
+import com.quran.labs.androidquran.util.QuranUtils
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import com.quran.mobile.common.ui.core.R as CoreR
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.RuntimeEnvironment
@@ -209,6 +218,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     val bookmark = TOP_BAR.indexOf("button_bookmark")
     repeat(bookmark) { press(forward) }
     press(KeyEvent.KEYCODE_DPAD_CENTER)
+    back()
     // only passing over a button doesn't count
     press(forward)
     back()
@@ -238,6 +248,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     press(forward)
     press(forward)
     press(KeyEvent.KEYCODE_DPAD_CENTER)
+    back()
     back()
     press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     assertFocused(TAG_PLAY)
@@ -542,6 +553,213 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(reader.isTranslation).isFalse()
   }
 
+  // region Bookmarks and favorites
+
+  @Test
+  fun `the three bookmarks are kept apart, move with a message and can be removed again`() {
+    openControls()
+    forgetBookmarks()
+    openBookmarks()
+    assertThat(SLOTS.map { bounds(it).top }).isInStrictOrder()
+    assertFocused("bookmark_TEAL")
+    assertFits()
+    choose("bookmark_TEAL")
+    assertThat(places()).containsExactly(PageAt(51), null, null).inOrder()
+    assertFocused("button_bookmark")
+    assertThat(texts()).contains(reader.getString(R.string.tv_bookmark_placed, colour(CoreR.string.reading_bookmark_teal)))
+    assertFits()
+
+    // nothing happens to it by putting another one elsewhere
+    showPage(293)
+    openBookmarks()
+    choose("bookmark_RED")
+    assertThat(places()).containsExactly(PageAt(51), PageAt(293), null).inOrder()
+
+    showPage(77)
+    openBookmarks()
+    choose("bookmark_TEAL")
+    assertThat(places()).containsExactly(PageAt(77), PageAt(293), null).inOrder()
+    val was = reader.getString(R.string.tv_place_page, reader.quranDisplayData.getSuraName(reader, 3, false), number(51))
+    assertThat(texts())
+      .contains(reader.getString(R.string.tv_bookmark_moved, colour(CoreR.string.reading_bookmark_teal), was))
+    assertFits()
+
+    openBookmarks()
+    assertThat(SLOTS.filter { isSelected(it) }).containsExactly("bookmark_TEAL")
+    choose("bookmark_TEAL")
+    assertThat(places()).containsExactly(null, PageAt(293), null).inOrder()
+  }
+
+  @Test
+  fun `back and waiting close the bookmarks without a change`() {
+    openControls()
+    forgetBookmarks()
+    openBookmarks()
+    repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+    assertFocused(SLOTS.last())
+    repeat(3) { press(KeyEvent.KEYCODE_DPAD_UP) }
+    listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT).forEach(::press)
+    assertFocused(SLOTS.first())
+    back()
+    waitFor(500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+    compose.onNodeWithTag("bookmark_list").assertDoesNotExist()
+    assertFocused("button_bookmark")
+
+    openBookmarks()
+    waitFor(TvReaderActivity.HIDE_CONTROLS_MS + 500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+    assertThat(places()).containsExactly(null, null, null)
+  }
+
+  @Test
+  fun `a bookmark on the second of two pages counts as here`() {
+    openControls()
+    forgetBookmarks()
+    runBlocking { reader.readingBookmarkTracker.place(ReadingBookmarkType.ORANGE, ReadingBookmarkTarget.Page(52)) }
+    waitFor(200)
+    openBookmarks()
+    assertThat(SLOTS.filter { isSelected(it) }).containsExactly("bookmark_ORANGE")
+  }
+
+  @Test
+  fun `an ayah gets a bookmark, with the list over the other page`() {
+    open(page = 49)
+    forgetBookmarks()
+    // the first is on the right page, and the last on the left one
+    listOf(KeyEvent.KEYCODE_DPAD_DOWN to true, KeyEvent.KEYCODE_DPAD_UP to false).forEach { (key, isOnRight) ->
+      press(key)
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      repeat(2) { press(forward) }
+      assertFocused("button_bookmark_verse")
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      waitFor(500)
+      assertFits()
+      if (isOnRight) {
+        assertThat(bounds("bookmark_list").right).isLessThan(pager.width / 2f)
+      } else {
+        assertThat(bounds("bookmark_list").left).isGreaterThan(pager.width / 2f)
+      }
+      assertThat(bounds("bookmark_list").overlaps(bounds("verse_menu"))).isFalse()
+      back()
+      waitFor(500)
+      assertThat(reader.panel).isInstanceOf(ReaderPanel.VerseMenu::class.java)
+      assertFocused("button_bookmark_verse")
+      if (isOnRight) {
+        back()
+        back()
+      }
+    }
+
+    val verse = checkNotNull(reader.selectedVerse)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    choose("bookmark_ORANGE")
+    assertThat(places()).containsExactly(null, null, verse).inOrder()
+    assertFocused("button_bookmark_verse")
+    assertThat(isSelected("button_bookmark_verse")).isTrue()
+    assertFits()
+  }
+
+  @Test
+  fun `favorites have no limit, and select again removes one`() {
+    open(page = 49)
+    forgetBookmarks()
+    val verses = List(4) {
+      press(KeyEvent.KEYCODE_DPAD_DOWN)
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      repeat(3) { press(forward) }
+      assertFocused("button_favorite")
+      assertThat(isSelected("button_favorite")).isFalse()
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      waitUntil { isSelected("button_favorite") }
+      waitFor(500)
+      assertThat(texts()).contains(reader.getString(R.string.tv_favorite_added))
+      assertFocused("button_favorite")
+      assertFits()
+      back()
+      checkNotNull(reader.selectedVerse)
+    }
+    assertThat(verses.distinct()).hasSize(4)
+    assertThat(favorites()).containsExactlyElementsIn(verses)
+
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    repeat(3) { press(forward) }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitUntil { !isSelected("button_favorite") }
+    assertThat(favorites()).containsExactlyElementsIn(verses.dropLast(1))
+    // these are two different things
+    assertThat(places()).containsExactly(null, null, null)
+  }
+
+  @Test
+  fun `the longest places fit in the list of bookmarks`() {
+    openControls()
+    val names = (1..114).associateWith { reader.quranDisplayData.getSuraName(reader, it, false) }
+    val longest = names.entries.sortedByDescending { it.value.length }.take(3).map { it.key }
+    runBlocking {
+      ReadingBookmarkType.entries.zip(longest).forEach { (slot, sura) ->
+        reader.readingBookmarkTracker.place(slot, ReadingBookmarkTarget.Page(reader.quranInfo.getPageNumberForSura(sura)))
+      }
+    }
+    waitFor(200)
+    openBookmarks()
+    assertFits()
+    choose("bookmark_RED")
+    assertFits()
+  }
+
+  /** The database outlives the simulator that a test runs in. */
+  private fun forgetBookmarks() {
+    runBlocking {
+      reader.readingBookmarkTracker.delete(ReadingBookmarkType.entries.toSet())
+      reader.readingBookmarkTracker.reset()
+      reader.bookmarksDao.removeBookmarks(reader.bookmarksDao.bookmarks())
+    }
+    waitFor(200)
+  }
+
+  private data class PageAt(val page: Int)
+
+  private fun openBookmarks() {
+    if (reader.panel != ReaderPanel.Controls) reopenControls()
+    while (!isFocused("button_bookmark")) press(if (isFocused("button_suras") || isFocused("button_search")) forward else backward)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertThat(reader.panel).isInstanceOf(ReaderPanel.Bookmarks::class.java)
+  }
+
+  private fun choose(tag: String) {
+    repeat(2) { press(KeyEvent.KEYCODE_DPAD_UP) }
+    repeat(SLOTS.indexOf(tag)) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+    assertFocused(tag)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+  }
+
+  private fun showPage(page: Int) {
+    controller.newIntent(Intent().putExtra("page", page))
+    settle()
+  }
+
+  /** In the order of the list. */
+  private fun places() = runBlocking { reader.readingBookmarkTracker.current() }.all.map {
+    when (it) {
+      is PageReadingBookmark -> PageAt(it.page)
+      is AyahReadingBookmark -> it.asSuraAyah()
+      is EmptyReadingBookmark -> null
+    }
+  }
+
+  private fun favorites() = runBlocking { reader.bookmarksDao.collectionsWithBookmarksFlow().first() }
+    .single { it.readingCollection.isDefault }.bookmarks.map { SuraAyah(it.sura, it.ayah) }
+
+  private fun colour(name: Int) = reader.getString(name)
+  private fun number(value: Int) = QuranUtils.getLocalizedNumber(value)
+  private fun isSelected(tag: String) =
+    compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
+  // endregion
+
   // region The bar and the tafsir of one verse
 
   @Test
@@ -556,7 +774,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     val menu = bounds("verse_menu")
     assertThat(menu.left).isEqualTo(top.left)
     assertThat(menu.size).isEqualTo(top.size)
-    listOf("button_tafsir", "button_bookmark_verse").forEach {
+    listOf("button_tafsir", "button_bookmark_verse", "button_favorite").forEach {
       press(forward)
       assertFocused(it)
     }
@@ -740,7 +958,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   }
 
   private fun waitForReciters() {
-    waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true } }
+    waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true ||
+        it.tag?.startsWith("bookmark_") == true } }
     waitFor(500)
   }
 
@@ -809,7 +1028,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     val density = reader.resources.displayMetrics.density
     // the page behind can be clicked with a mouse, but isn't one of the buttons
     val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-      .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true }
+      .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true ||
+        it.tag?.startsWith("bookmark_") == true }
     if (reader.panel !is ReaderPanel.Tafsir) assertThat(buttons).isNotEmpty()
     val texts = textNodes()
     (buttons + texts).forEach {
@@ -846,6 +1066,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   private val SemanticsNode.words get() = config.getOrNull(SemanticsProperties.Text)?.joinToString()
 
   private companion object {
+    val SLOTS = listOf("bookmark_TEAL", "bookmark_RED", "bookmark_ORANGE")
     val TOP_BAR = listOf(
       "button_suras", "button_search", "button_bookmark", "button_translation",
       "button_view", "button_page_color", "button_settings"

@@ -23,7 +23,7 @@ A free Quran app for Amazon Fire TV and Google TV, made for the remote. No ads a
 - 🎧 **Listen** to 28 recitations, streamed or downloaded, with the ayah being recited highlighted
 - 📚 **Understand** with tafsir and translations beside the page
 - 🔍 **Find** any surah, juz', page or ayah, or search the text
-- 🔖 **Bookmark** pages and ayahs, and carry on from your last page
+- 🔖 **Three bookmarks** for pages and ayahs, as many **favorite** ayahs as you like, and carry on from your last page
 - 🌙 **Light and dark** pages
 - 🎮 **Remote control** for everything, with menus that hide while you read
 - 🌍 **English, Arabic** and other languages

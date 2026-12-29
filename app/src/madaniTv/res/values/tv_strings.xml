@@ -7,8 +7,22 @@
   <string name="tv_page_dark">Dark page</string>
   <string name="tv_page_light">Light page</string>
   <string name="tv_add_page_bookmark">Bookmark page</string>
-  <string name="tv_remove_page_bookmark">Remove bookmark</string>
-  <string name="tv_add_verse_bookmark">Bookmark ayah</string>
+  <string name="tv_bookmark">Bookmark</string>
+  <string name="tv_favorite">Favorite</string>
+  <string name="tv_favorite_added">Added to Favorites</string>
+  <string name="tv_favorite_removed">Removed from Favorites</string>
+  <!-- the titles of the list of bookmarks. The second gets the numbers of the sura and the verse, as 2:285 -->
+  <string name="tv_bookmark_page_number">Bookmark page %1$s</string>
+  <string name="tv_bookmark_ayah_number">Bookmark ayah %1$s</string>
+  <string name="tv_verse_number" translatable="false">%1$s:%2$s</string>
+  <string name="tv_bookmark_empty">Empty</string>
+  <!-- the name of a sura, and a number -->
+  <string name="tv_place_page">%1$s, page %2$s</string>
+  <string name="tv_place_ayah">%1$s, ayah %2$s</string>
+  <!-- the name of a bookmark, which is a colour unless it was given another, and where it was -->
+  <string name="tv_bookmark_moved">%1$s moved here, from %2$s</string>
+  <string name="tv_bookmark_placed">%1$s placed here</string>
+  <string name="tv_bookmark_removed">%1$s removed from here</string>
   <string name="tv_sura_list">Suras</string>
   <string name="tv_getting_verse_data">Getting verse positions…</string>
   <string name="tv_downloading_percent">Downloading… %1$d%%</string>
@@ -26,7 +40,7 @@
   <string name="tv_getting_verse_text">Getting the verse text…</string>
   <string name="tv_left_is_next">Left opens the next page</string>
   <string name="tv_left_is_next_summary">As the pages of a printed Quran turn. Turn this off to go forward with Right</string>
-  <string name="tv_help"><![CDATA[<b>How do I read with the remote?</b><br/>Left and Right turn the page. Up and Down move from verse to verse. Select shows the bars at the top and bottom, and Back hides them.<br/><br/><b>How do I listen?</b><br/>Press Play on the remote, or press Select and choose Play at the bottom. The name beside it changes the reciter. Rewind and Fast Forward move to the previous or next verse.<br/><br/><b>What is the listening view?</b><br/>While a recitation is on, press Select and choose the headphones at the bottom. It shows only the ayah being recited, in large text. Select pauses, Left and Right go to the previous and next ayah, and Up or Down shows the buttons for the timer and the translation.<br/><br/><b>How do I read a translation or tafsir?</b><br/>Press Select and choose Tafsir &amp; translation. The first time, a list opens where you can download one or more of them. For the tafsir of one ayah beside its page, move to it with Up or Down, press Select and choose Tafsir. With two pages of translation, Left and Right go to the other page first, and turn both when held. Select on an ayah shows the rest of a shortened tafsir.<br/><br/><b>How do I bookmark?</b><br/>Press Select and choose Bookmark page. For a verse, move to it with Up or Down, then press Select. To delete a bookmark, hold Select on it in the Bookmarks list.<br/><br/><b>How do I go to a sura or page?</b><br/>Choose Suras in the reader. Left and Right move between the lists of suras, juz\' and bookmarks. Jump, in the menu at the top, goes to any page or verse.<br/><br/><b>How do I make the text larger?</b><br/>Press Select and choose Large page. The size of translations is in Settings.]]></string>
+  <string name="tv_help"><![CDATA[<b>How do I read with the remote?</b><br/>Left and Right turn the page. Up and Down move from verse to verse. Select shows the bars at the top and bottom, and Back hides them.<br/><br/><b>How do I listen?</b><br/>Press Play on the remote, or press Select and choose Play at the bottom. The name beside it changes the reciter. Rewind and Fast Forward move to the previous or next verse.<br/><br/><b>What is the listening view?</b><br/>While a recitation is on, press Select and choose the headphones at the bottom. It shows only the ayah being recited, in large text. Select pauses, Left and Right go to the previous and next ayah, and Up or Down shows the buttons for the timer and the translation.<br/><br/><b>How do I read a translation or tafsir?</b><br/>Press Select and choose Tafsir &amp; translation. The first time, a list opens where you can download one or more of them. For the tafsir of one ayah beside its page, move to it with Up or Down, press Select and choose Tafsir. With two pages of translation, Left and Right go to the other page first, and turn both when held. Select on an ayah shows the rest of a shortened tafsir.<br/><br/><b>How do I bookmark?</b><br/>There are three bookmarks. Press Select and choose Bookmark page, then the one to put here. The one with a tick is already here, and choosing it removes it. For a verse, move to it with Up or Down, press Select and choose Bookmark. Favorite, beside it, saves as many verses as you like. To delete a bookmark, hold Select on it in the Bookmarks list.<br/><br/><b>How do I go to a sura or page?</b><br/>Choose Suras in the reader. Left and Right move between the lists of suras, juz\' and bookmarks. Jump, in the menu at the top, goes to any page or verse.<br/><br/><b>How do I make the text larger?</b><br/>Press Select and choose Large page. The size of translations is in Settings.]]></string>
 
   <!-- in place of the phone's hints, which are about touching the screen -->
   <string name="notes_empty_hint">Notes can’t be added on the TV yet.</string>

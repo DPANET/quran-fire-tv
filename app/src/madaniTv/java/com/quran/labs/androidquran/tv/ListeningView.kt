@@ -70,9 +70,9 @@ internal const val TAG_TRANSLATION = "listening_translation"
 internal const val TAG_PAGES = "listening_pages"
 
 private val Background = Color(0xFF0A0E11)
-private val ListColor = Color(0xFF1B242C)
-private val ListBorder = Color(0xFF33424C)
-private val OnColor = Color(0xFF8FD0DE)
+internal val ListColor = Color(0xFF1B242C)
+internal val ListBorder = Color(0xFF33424C)
+internal val OnColor = Color(0xFF8FD0DE)
 
 private const val SHOW_MS = 200
 private const val VERSE_MS = 300

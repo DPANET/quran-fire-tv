@@ -85,6 +85,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.quran.data.model.bookmark.ReadingBookmarkTarget
+import com.quran.data.model.bookmark.ReadingBookmarkType
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.common.audio.model.QariItem
 import com.quran.labs.androidquran.common.ui.core.QuranIcons
@@ -99,6 +101,8 @@ data class PanelButton(
   val tag: String,
   val label: String,
   val icon: PanelIcon,
+  /** For a button that turns something on and off. */
+  val isOn: Boolean = false,
   val onClick: () -> Unit
 )
 
@@ -114,8 +118,22 @@ sealed interface ReaderPanel {
   data object Controls : ReaderPanel
   data object Reciters : ReaderPanel
 
-  /** [isAtTop] keeps the menu off a verse that's low on the page. */
-  data class VerseMenu(val title: String, val subtitle: String, val isAtTop: Boolean = false) : ReaderPanel
+  /** [isAtTop] keeps the menu off a verse that's low on the page. It opens on the button [focus], or its first. */
+  data class VerseMenu(
+    val title: String, val subtitle: String, val isAtTop: Boolean = false, val focus: String? = null
+  ) : ReaderPanel
+
+  /**
+   * The list of bookmarks, for one of them to be put at [target] or taken from it. The bars or the
+   * menu that it was opened [from] stay behind it. [isAtLeft] keeps it off the page of a verse.
+   */
+  data class Bookmarks(
+    val target: ReadingBookmarkTarget,
+    val title: String,
+    val startsAt: ReadingBookmarkType,
+    val from: ReaderPanel,
+    val isAtLeft: Boolean = false
+  ) : ReaderPanel
 
   /** The tafsir of one verse, over the page that the verse isn't on. */
   data class Tafsir(val title: String, val isAtLeft: Boolean) : ReaderPanel
@@ -159,6 +177,12 @@ internal val ButtonShape = RoundedCornerShape(8.dp)
 internal val PanelMargin = 30.dp
 internal val PanelPadding = 18.dp
 
+// below the top bar, or above the menu at the bottom
+private val ListOffset = 90.dp
+
+// puts the list of bookmarks under the middle of its button, the third of the seven in the top bar
+private val BookmarkListEnd = PanelMargin + PanelPadding + 58.dp * 4 + 27.dp - BookmarkListWidth / 2
+
 private const val ENTER_MS = 260
 private const val EXIT_MS = 180
 private const val FOCUS_MS = 120
@@ -194,40 +218,76 @@ fun ReaderPanels(
   tafsir: InlineTranslationState?,
   tafsirScrolls: Flow<Int>,
   actions: PlayerActions,
+  bookmarks: List<BookmarkChoice>,
+  onChooseBookmark: (BookmarkChoice) -> Unit,
   firstFocus: String
 ) {
   Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
     val isControls = panel is ReaderPanel.Controls
+    // what the list of bookmarks was opened from stays behind it, without its buttons
+    val shown = if (panel is ReaderPanel.Bookmarks) panel.from else panel
+    val hasControls = shown is ReaderPanel.Controls
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
 
-    Panel(isControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
+    Panel(hasControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
       FixedTextSize {
         InfoBar(title, subtitle, controls, isControls, isAtTop = true, hasNames = false, "reader_info", firstFocus, ::requester)
       }
     }
-    Panel(isControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
+    Panel(hasControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
       FixedTextSize { PlayerBar(player, reciter, actions, isControls, firstFocus, ::requester) }
       InitialFocus(isControls) { requester(firstFocus) }
     }
 
     // kept so that the menu still has its text while it slides away
     var menu by remember { mutableStateOf(ReaderPanel.VerseMenu("", "")) }
-    if (panel is ReaderPanel.VerseMenu) menu = panel
+    if (shown is ReaderPanel.VerseMenu) menu = shown
     val isMenu = panel is ReaderPanel.VerseMenu
     Panel(
-      isMenu,
+      shown is ReaderPanel.VerseMenu,
       if (menu.isAtTop) slideFromTop else slideFromBottom,
       if (menu.isAtTop) slideToTop else slideToBottom,
       Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
     ) {
-      val first = verseButtons.first().tag
+      val first = menu.focus ?: verseButtons.first().tag
       FixedTextSize {
         InfoBar(
           menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, hasNames = true, "verse_menu", first, ::requester
         )
       }
       InitialFocus(isMenu) { requester(first) }
+    }
+
+    var list by remember { mutableStateOf<ReaderPanel.Bookmarks?>(null) }
+    if (panel is ReaderPanel.Bookmarks) list = panel
+    val isList = panel is ReaderPanel.Bookmarks
+    Panel(
+      isList, fadeIn(tween(ENTER_MS)), fadeOut(tween(EXIT_MS)),
+      when {
+        list?.from !is ReaderPanel.VerseMenu ->
+          Modifier.align(Alignment.TopEnd).padding(top = ListOffset, end = BookmarkListEnd)
+        menu.isAtTop -> Modifier.align(Alignment.TopCenter).padding(top = ListOffset)
+        else -> Modifier.align(Alignment.BottomCenter).padding(bottom = ListOffset)
+      }
+    ) {
+      list?.let {
+        // the two pages are the same in every language, and not turned around as the rest is
+        val isOverPage = it.from is ReaderPanel.VerseMenu
+        Box(if (isOverPage) Modifier.fillMaxWidth() else Modifier) {
+          Box(
+            if (isOverPage) {
+              Modifier.fillMaxWidth(0.5f)
+                .align(if (it.isAtLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+            } else {
+              Modifier
+            },
+            contentAlignment = Alignment.Center
+          ) {
+            FixedTextSize { BookmarkList(it.title, bookmarks, it.startsAt, isList, onChooseBookmark) }
+          }
+        }
+      }
     }
 
     // two of them, so that one slides out as the other slides in when the verse is on the other page
@@ -247,7 +307,7 @@ fun ReaderPanels(
       ReciterList(reciters, reciterId, isReciters, actions.chooseReciter)
     }
 
-    Message(message, if (isControls) 92.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
+    Message(message, if (hasControls || (shown is ReaderPanel.VerseMenu && !shown.isAtTop)) 92.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
   }
 }
 
@@ -371,8 +431,10 @@ private fun ButtonRow(
         isOpen = isOpen,
         onClick = button.onClick,
         shape = ButtonShape,
-        modifier = Modifier.height(54.dp).widthIn(min = 66.dp).focusRequester(requester(button.tag)),
-        padding = PaddingValues(horizontal = 8.dp)
+        modifier = Modifier.height(54.dp).widthIn(min = 66.dp).focusRequester(requester(button.tag))
+          .semantics { selected = button.isOn },
+        padding = PaddingValues(horizontal = 8.dp),
+        restingColor = if (button.isOn) OnColor else TextColor
       ) { color, scale ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           Icon(button.icon.painter(), null, Modifier.size(23.dp).scale(scale), color)

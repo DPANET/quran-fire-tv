@@ -33,12 +33,16 @@ import androidx.viewpager.widget.NonRestoringViewPager
 import androidx.viewpager.widget.ViewPager
 import com.quran.data.core.QuranInfo
 import com.quran.data.core.ReadingBookmarkTracker
+import com.quran.data.dao.BookmarksDao
 import com.quran.data.di.QuranReadingScope
 import com.quran.data.model.SuraAyah
 import com.quran.data.model.VerseRange
+import com.quran.data.model.bookmark.AyahReadingBookmark
+import com.quran.data.model.bookmark.EmptyReadingBookmark
+import com.quran.data.model.bookmark.PageReadingBookmark
 import com.quran.data.model.bookmark.ReadingBookmark
 import com.quran.data.model.bookmark.ReadingBookmarkTarget
-import com.quran.data.model.bookmark.ReadingBookmarkType
+import com.quran.data.model.bookmark.ReadingBookmarks
 import com.quran.data.model.bookmark.isAt
 import com.quran.data.model.selection.AyahSelection
 import com.quran.data.model.selection.startSuraAyah
@@ -48,6 +52,7 @@ import com.quran.labs.androidquran.QuranPreferenceActivity
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.SearchActivity
 import com.quran.labs.androidquran.common.audio.model.QariItem
+import com.quran.labs.androidquran.common.ui.core.ReadingBookmarkSlots
 import com.quran.labs.androidquran.common.audio.repository.CurrentQariManager
 import com.quran.labs.androidquran.common.ui.core.QuranIcons
 import com.quran.labs.androidquran.data.Constants
@@ -121,6 +126,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   @Inject lateinit var readingEventPresenter: ReadingEventPresenter
   @Inject lateinit var recentPagePresenter: RecentPagePresenter
   @Inject lateinit var readingBookmarkTracker: ReadingBookmarkTracker
+  @Inject lateinit var bookmarksDao: BookmarksDao
   @Inject lateinit var pageViewFactoryProvider: PageViewFactoryProvider
   @Inject lateinit var downloadBridge: DownloadBridge
   @Inject lateinit var translationListPresenter: TranslationListPresenter
@@ -149,7 +155,12 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private val pages = MutableStateFlow<Int?>(null)
   private var page by mutableIntStateOf(1)
-  private var bookmark by mutableStateOf<ReadingBookmark?>(null)
+  private var bookmarks by mutableStateOf<ReadingBookmarks?>(null)
+
+  /** What the list of bookmarks is about, which it still shows while it goes away. */
+  private var listTarget: ReadingBookmarkTarget? = null
+  private var favorites by mutableStateOf<Set<SuraAyah>?>(null)
+  private var favoritesId: String? = null
   private var isLeftNext = true
   private var isNight by mutableStateOf(true)
   private var message by mutableStateOf<String?>(null)
@@ -250,11 +261,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       if (savedInstanceState.getBoolean(STATE_LISTENING)) listening.open()
     }
 
-    lifecycleScope.launch {
-      readingBookmarkTracker.bookmarks.collect { all ->
-        bookmark = all.all.firstOrNull { it.slot == BOOKMARK_SLOT }
-      }
-    }
+    watchBookmarks()
     downloadBridge.subscribeToDownloads {
       refreshPages()
       reloadTranslations()
@@ -323,6 +330,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           tafsir = tafsir,
           tafsirScrolls = tafsirScrolls,
           actions = playerActions,
+          bookmarks = bookmarkChoices(),
+          onChooseBookmark = ::chooseBookmark,
           firstFocus = firstFocus
         )
         ListeningView(
@@ -681,7 +690,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     val timerValue = timerName(timer.choice, if (end == null) timer.minutesLeft else timer.choice.minutes)
     val timerButton = ListeningButton(
       PanelButton(
-        TAG_TIMER, getString(R.string.tv_timer_value, timerValue), PanelIcon.Vector(TvIcons.Timer), listening::showTimer
+        TAG_TIMER, getString(R.string.tv_timer_value, timerValue), PanelIcon.Vector(TvIcons.Timer),
+        onClick = listening::showTimer
       ),
       isOn = timer.choice != TimerChoice.OFF,
       value = timerValue.takeIf { timer.choice != TimerChoice.OFF }
@@ -714,7 +724,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
         ListeningButton(
           PanelButton(
             TAG_PLAY, getString(R.string.tv_play_sura, suraName(player.suraAfter(end.verse))),
-            PanelIcon.Vector(QuranIcons.PlayArrow), listening::playNext
+            PanelIcon.Vector(QuranIcons.PlayArrow), onClick = listening::playNext
           )
         ),
         ListeningButton(button("listening_again", R.string.tv_play_again, QuranIcons.Repeat, listening::playSuraAgain)),
@@ -808,6 +818,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     when {
       listening.isOpen -> listening.onBack()
       panel is ReaderPanel.Reciters -> openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
+      panel is ReaderPanel.Bookmarks -> closeBookmarks(panel as ReaderPanel.Bookmarks)
       panel !is ReaderPanel.None -> closePanel()
       selectedVerse != null -> clearSelection()
       isTranslation -> showTranslation(false)
@@ -895,6 +906,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     quranDisplayData.getSuraName(this, verse.sura, true),
     QuranUtils.getLocalizedNumber(verse.sura),
     QuranUtils.getLocalizedNumber(verse.ayah)
+  )
+
+  private fun verseNumber(verse: SuraAyah): String = getString(
+    R.string.tv_verse_number, QuranUtils.getLocalizedNumber(verse.sura), QuranUtils.getLocalizedNumber(verse.ayah)
   )
 
   private fun isSelectionLow(): Boolean =
@@ -1008,7 +1023,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun restartHideTimer() {
     hidePanelJob?.cancel()
     // the verse menu and the tafsir stay until they're closed, and so does everything while a screen reader is on
-    if (panel !is ReaderPanel.Controls || isScreenReaderOn()) return
+    val shown = (panel as? ReaderPanel.Bookmarks)?.from ?: panel
+    if (shown !is ReaderPanel.Controls || isScreenReaderOn()) return
     hidePanelJob = lifecycleScope.launch {
       delay(HIDE_CONTROLS_MS)
       if (playerState is PlayerState.Loading) {
@@ -1029,32 +1045,24 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     ReadingBookmarkTarget.Page(page, (page + 1).takeIf { isDualPages && quranInfo.isValidPage(it) })
 
   private fun controlButtons(): List<PanelButton> {
-    val isBookmarked = bookmark?.isAt(pageTarget()) == true
+    val target = pageTarget()
     return listOf(
       button(TAG_SURAS, R.string.tv_sura_list, TvIcons.List) { finish() },
       button("button_search", R.string.menu_search, QuranIcons.Search) {
         startActivity(Intent(this, SearchActivity::class.java))
       },
       button(
-        "button_bookmark",
-        if (isBookmarked) R.string.tv_remove_page_bookmark else R.string.tv_add_page_bookmark,
-        if (isBookmarked) QuranIcons.Bookmark else QuranIcons.BookmarkBorder
+        TAG_BOOKMARK, R.string.tv_add_page_bookmark,
+        if (bookmarks?.all.isAt(target)) QuranIcons.Bookmark else QuranIcons.BookmarkBorder
       ) {
-        val target = pageTarget()
-        lifecycleScope.launch {
-          if (isBookmarked) {
-            readingBookmarkTracker.clear(BOOKMARK_SLOT)
-          } else {
-            readingBookmarkTracker.place(BOOKMARK_SLOT, target)
-          }
-        }
+        showBookmarks(target, getString(R.string.tv_bookmark_page_number, QuranUtils.getLocalizedNumber(page)))
       },
       if (isTranslation) {
         button("button_translation", R.string.tv_show_pages, QuranIcons.MenuBook, ::toggleTranslation)
       } else {
         PanelButton(
           "button_translation", getString(R.string.tv_show_translation),
-          PanelIcon.Resource(R.drawable.ic_translation), ::toggleTranslation
+          PanelIcon.Resource(R.drawable.ic_translation), onClick = ::toggleTranslation
         )
       },
       button(
@@ -1085,7 +1093,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
 
   private fun button(tag: String, label: Int, icon: ImageVector, onClick: () -> Unit) =
-    PanelButton(tag, getString(label), PanelIcon.Vector(icon), onClick)
+    PanelButton(tag, getString(label), PanelIcon.Vector(icon), onClick = onClick)
 
   private fun verseButtons(): List<PanelButton> = listOfNotNull(
     button("button_play_verse", R.string.tv_play_from_verse, QuranIcons.PlayArrow) {
@@ -1098,15 +1106,107 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (isTranslation) null else PanelButton(
       "button_tafsir", getString(R.string.tv_verse_tafsir), PanelIcon.Resource(R.drawable.ic_translation)
     ) { selectedVerse?.let(::openTafsir) },
-    button("button_bookmark_verse", R.string.tv_add_verse_bookmark, QuranIcons.BookmarkBorder) {
-      selectedVerse?.let { verse ->
-        lifecycleScope.launch {
-          readingBookmarkTracker.place(BOOKMARK_SLOT, ReadingBookmarkTarget.Ayah(verse))
-        }
-      }
-      closePanel()
+    selectedVerse.let { verse ->
+      val target = verse?.let(ReadingBookmarkTarget::Ayah)
+      val isBookmarked = target != null && bookmarks?.all.isAt(target)
+      button(
+        TAG_BOOKMARK_VERSE, R.string.tv_bookmark, if (isBookmarked) QuranIcons.Bookmark else QuranIcons.BookmarkBorder
+      ) {
+        if (target != null) showBookmarks(target, getString(R.string.tv_bookmark_ayah_number, verseNumber(verse)))
+      }.copy(isOn = isBookmarked)
+    },
+    selectedVerse.let { verse ->
+      val isFavorite = verse != null && favorites?.contains(verse) == true
+      button("button_favorite", R.string.tv_favorite, if (isFavorite) TvIcons.Star else TvIcons.StarBorder) {
+        verse?.let(::toggleFavorite)
+      }.copy(isOn = isFavorite)
     }
   )
+
+  // region Bookmarks and favorites
+
+  private fun List<ReadingBookmark>?.isAt(target: ReadingBookmarkTarget) = orEmpty().any { it.isAt(target) }
+
+  private fun showBookmarks(target: ReadingBookmarkTarget, title: String) {
+    val all = bookmarks ?: return
+    val from = panel
+    openPanel(
+      ReaderPanel.Bookmarks(
+        target, title,
+        startsAt = all.suggested(target, readingBookmarkTracker.session.value).slot,
+        // back returns to the button that opened the list
+        from = if (from is ReaderPanel.VerseMenu) from.copy(focus = TAG_BOOKMARK_VERSE) else ReaderPanel.Controls,
+        // of two pages, the odd one is on the right
+        isAtLeft = isDualPages && target is ReadingBookmarkTarget.Ayah && pageOf(target.suraAyah) % 2 == 1
+      )
+    )
+  }
+
+  private fun closeBookmarks(list: ReaderPanel.Bookmarks) =
+    if (list.from is ReaderPanel.Controls) openPanel(list.from, focus = TAG_BOOKMARK) else openPanel(list.from)
+
+  private fun bookmarkChoices(): List<BookmarkChoice> {
+    (panel as? ReaderPanel.Bookmarks)?.let { listTarget = it.target }
+    return bookmarks?.all.orEmpty().map { bookmark ->
+      val place = bookmark.place()
+      BookmarkChoice(
+        bookmark.slot,
+        ReadingBookmarkSlots.displayName(this, bookmark),
+        place ?: getString(R.string.tv_bookmark_empty),
+        isPlaced = place != null,
+        isHere = listTarget?.let(bookmark::isAt) == true
+      )
+    }
+  }
+
+  private fun ReadingBookmark.place(): String? = when (this) {
+    is PageReadingBookmark -> getString(
+      R.string.tv_place_page,
+      quranDisplayData.getSuraNameFromPage(this@TvReaderActivity, page, false), QuranUtils.getLocalizedNumber(page)
+    )
+
+    is AyahReadingBookmark ->
+      getString(R.string.tv_place_ayah, suraName(sura), QuranUtils.getLocalizedNumber(ayah))
+
+    is EmptyReadingBookmark -> null
+  }
+
+  private fun chooseBookmark(choice: BookmarkChoice) {
+    val list = panel as? ReaderPanel.Bookmarks ?: return
+    closeBookmarks(list)
+    lifecycleScope.launch {
+      if (choice.isHere) readingBookmarkTracker.clear(choice.slot) else readingBookmarkTracker.place(choice.slot, list.target)
+      showMessage(
+        when {
+          choice.isHere -> getString(R.string.tv_bookmark_removed, choice.name)
+          choice.isPlaced -> getString(R.string.tv_bookmark_moved, choice.name, choice.place)
+          else -> getString(R.string.tv_bookmark_placed, choice.name)
+        }
+      )
+    }
+  }
+
+  private fun watchBookmarks() {
+    lifecycleScope.launch { readingBookmarkTracker.bookmarks.collect { bookmarks = it } }
+    lifecycleScope.launch {
+      bookmarksDao.collectionsWithBookmarksFlow().collect { collections ->
+        val default = collections.firstOrNull { it.readingCollection.isDefault }
+        favoritesId = default?.readingCollection?.id
+        favorites = default?.bookmarks.orEmpty().mapTo(mutableSetOf()) { SuraAyah(it.sura, it.ayah) }
+      }
+    }
+  }
+
+  private fun toggleFavorite(verse: SuraAyah) {
+    val id = favoritesId ?: return
+    val isAdded = favorites?.contains(verse) != true
+    lifecycleScope.launch {
+      if (bookmarksDao.setAyahBookmarkInCollection(verse, id, isAdded)) {
+        showMessage(getString(if (isAdded) R.string.tv_favorite_added else R.string.tv_favorite_removed))
+      }
+    }
+  }
+  // endregion
 
   private fun updateBackground() = root.setBackgroundColor(
     // white from edge to edge glares on a TV, and hides where the book ends
@@ -1263,6 +1363,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val POSITIONS_DOWNLOAD_KEY = "TV_VERSE_POSITIONS"
     private const val VERSE_TEXT_DOWNLOAD_KEY = "TV_VERSE_TEXT"
     private const val TAG_SURAS = "button_suras"
+    private const val TAG_BOOKMARK = "button_bookmark"
+    private const val TAG_BOOKMARK_VERSE = "button_bookmark_verse"
 
     /** The distance between two of the 15 lines on one large page, for a page that's 1 wide. */
     private const val LARGE_LINE_SPACING = 0.97f * (1.76f - 174f / 1080) / 14
@@ -1270,7 +1372,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     // the lines that a menu at the top or the bottom covers
     private const val HIGH_LINE = 1
     private const val LOW_LINE = 13
-    private val BOOKMARK_SLOT = ReadingBookmarkType.TEAL
 
     private val REPEATABLE = setOf(
       ReaderAction.NEXT_PAGE, ReaderAction.PREVIOUS_PAGE,

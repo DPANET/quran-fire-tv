@@ -50,6 +50,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
+import com.quran.data.dao.BookmarksDao
+import com.quran.data.model.SuraAyah
+import com.quran.mobile.common.ui.core.R as CoreR
+import com.quran.labs.androidquran.ui.BookmarkListActivity
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -205,6 +210,55 @@ abstract class TvScreensTest {
       seen += focused()
     }
     assertThat(seen).containsAtLeastElementsIn(wanted)
+  }
+
+  @Test
+  fun `the bookmarks tab opens the favorites, where each one opens and can be removed`() {
+    val dao = openFavorites(SuraAyah(2, 255), SuraAyah(18, 10), SuraAyah(36, 1))
+    val favorites = activity.getString(CoreR.string.default_collection)
+    assertFocusShows()
+    val texts = mutableListOf<String>()
+    repeat(6) {
+      texts += (focused() as? ViewGroup)?.descendants?.filterIsInstance<TextView>()?.joinToString { it.text }.orEmpty()
+      press(DOWN)
+      assertFocusShows()
+    }
+    assertThat(activity.title.toString() + (activity as BookmarkListActivity).supportActionBar?.title).contains(favorites)
+    assertThat(texts.distinct()).hasSize(3)
+
+    focused().performClick()
+    assertThat(shadowOf(activity).nextStartedActivity.component?.className).endsWith(".PagerActivity")
+    focused().performLongClick()
+    settle(500)
+    assertFocusShows(isSafe = false)
+    // the bar with the bin comes instead of the toolbar
+    val remove = root.findViewById<View>(R.id.cab_delete)
+    repeat(4) { if (!remove.isFocused) press(UP) }
+    val forward = if (remove.layoutDirection == View.LAYOUT_DIRECTION_RTL) LEFT else RIGHT
+    repeat(4) { if (!remove.isFocused) press(forward) }
+    assertThat(focused()).isSameInstanceAs(remove)
+    remove.performClick()
+    settle(500)
+    // it can be undone for as long as the screen is open
+    controller!!.pause().stop()
+    waitUntil { runBlocking { dao.bookmarks() }.size == 2 }
+  }
+
+  private fun openFavorites(vararg verses: SuraAyah): BookmarksDao {
+    val intent = BookmarkListActivity.savedAyahsIntent(context)
+    val first = Robolectric.buildActivity(BookmarkListActivity::class.java, intent).setup()
+    val dao = ReflectionHelpers.getField<BookmarksDao>(first.get().bookmarkListPresenter, "bookmarksDao")
+    val id = runBlocking {
+      // the database outlives the simulator that a test runs in
+      dao.removeBookmarks(dao.bookmarks())
+      val id = dao.tags().single { it.isDefault }.id
+      verses.forEach { dao.setAyahBookmarkInCollection(it, id, true) }
+      id
+    }
+    first.close()
+    open(BookmarkListActivity::class.java, BookmarkListActivity.collectionIntent(context, id, null))
+    waitUntil { (focused().parent as? View)?.id == R.id.recycler_view }
+    return dao
   }
 
   // endregion
