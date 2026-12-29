@@ -39,9 +39,9 @@ class TvRecitersTest {
   private val added = qaris().filter { it.id > 1000 }
 
   @Test
-  fun `the original reciters stay, and twenty-three are added`() {
+  fun `the original reciters stay, and twenty-five are added`() {
     assertThat(qaris().map { it.id }).containsAtLeast(0, 1, 2)
-    assertThat(added).hasSize(23)
+    assertThat(added).hasSize(25)
     assertThat(added.all { it.isGapless && !it.hasGaplessAlternative }).isTrue()
   }
 
@@ -133,6 +133,21 @@ class TvRecitersTest {
     assertThat(MissingSuras.endBefore(1022, SuraAyah(32, 21), end, info)).isEqualTo(SuraAyah(32, 30))
     assertThat(MissingSuras.endBefore(1021, SuraAyah(32, 21), end, info)).isEqualTo(end)
     assertThat(MissingSuras.endBefore(1022, SuraAyah(34, 1), SuraAyah(34, 9), info)).isEqualTo(SuraAyah(34, 9))
+  }
+
+  @Test
+  fun `reciters are sorted by name, wherever their recitation is from`() {
+    fun sorted(language: String, vararg names: String) = names
+      .mapIndexed { id, name ->
+        // the first one has a file for each verse
+        val db = if (id == 0) null else "times"
+        QariItem(id, name, url = "", path = "", hasGaplessAlternative = false, db = db)
+      }
+      .sortedByName(Locale(language)).map { it.name }
+    assertThat(sorted("en", "Abdullah Basfar", "Yasser Ad-Dussary", "Abdullah Al-Juhany", "Ali Jaber"))
+      .containsExactly("Abdullah Al-Juhany", "Abdullah Basfar", "Ali Jaber", "Yasser Ad-Dussary").inOrder()
+    assertThat(sorted("ar", "عبد الله بصفر", "ياسر الدوسري", "بندر بليلة", "أحمد الحذيفي"))
+      .containsExactly("أحمد الحذيفي", "بندر بليلة", "عبد الله بصفر", "ياسر الدوسري").inOrder()
   }
 
   private fun hasSura112(root: File) = audioUtils().haveAllFiles(

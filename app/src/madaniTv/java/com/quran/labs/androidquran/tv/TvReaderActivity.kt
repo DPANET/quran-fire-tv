@@ -511,7 +511,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     openPanel(ReaderPanel.Reciters)
     if (reciters.isNotEmpty()) return
     lifecycleScope.launch {
-      reciters = withContext(Dispatchers.IO) { audioUtils.getQariList(this@TvReaderActivity) }
+      reciters = withContext(Dispatchers.IO) {
+        audioUtils.getQariList(this@TvReaderActivity).sortedByName(resources.configuration.locales[0])
+      }
     }
   }
 

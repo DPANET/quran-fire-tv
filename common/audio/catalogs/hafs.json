@@ -234,6 +234,24 @@
       "path": "mp3quran_ahmad_humaid",
       "hasGaplessAlternative": false,
       "db": "mp3quran_ahmad_humaid"
+    },
+    {
+      "id": 1024,
+      "nameResource": "qari_tv_raad_kurdi",
+      "url": "https://cdn.mp3quran.net/audio/raad-kurdi/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_raad_kurdi",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_raad_kurdi"
+    },
+    {
+      "id": 1025,
+      "nameResource": "qari_tv_ali_jaber",
+      "url": "https://cdn.mp3quran.net/audio/ali-jaber/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_ali_jaber",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_ali_jaber"
     }
   ]
 }
