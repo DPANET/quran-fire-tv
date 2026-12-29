@@ -134,8 +134,13 @@ class PlayerActions(
 
 const val TAG_PLAY = "button_play"
 const val TAG_RECITER = "button_reciter"
-private const val TAG_STOP = "button_stop"
-private const val TAG_PREVIOUS = "button_previous_verse"
+internal const val TAG_STOP = "button_stop"
+internal const val TAG_PREVIOUS = "button_previous_verse"
+internal const val TAG_NEXT = "button_next_verse"
+internal const val TAG_REPEAT = "button_repeat"
+internal const val TAG_SPEED = "button_speed"
+
+private val PLAYER_TAGS = listOf(TAG_STOP, TAG_PREVIOUS, TAG_PLAY, TAG_NEXT, TAG_REPEAT, TAG_SPEED)
 
 internal val PanelColor = Color(0xFA171E25)
 // lets the verses show faintly through the bars, and still leaves the names on them easy to read
@@ -416,6 +421,7 @@ private fun PlayerBar(
   firstFocus: String,
   requester: (String) -> FocusRequester
 ) {
+  fun isHere(tag: String) = tag == TAG_RECITER || tag in playerTags(player)
   var focusedName by remember { mutableStateOf<String?>(null) }
   var lastFocusedTag by remember { mutableStateOf<String?>(null) }
   LaunchedEffect(player::class) {
@@ -431,7 +437,7 @@ private fun PlayerBar(
       .height(67.dp)
       .background(BarColor, PanelShape)
       .padding(start = PanelPadding, end = PanelPadding, top = 8.dp, bottom = 15.dp)
-      .focusRestorer(requester(if (firstFocus == TAG_RECITER) TAG_RECITER else TAG_PLAY))
+      .focusRestorer(requester(if (isHere(firstFocus)) firstFocus else TAG_PLAY))
       .focusGroup()
       .testTag("reader_controls"),
     verticalAlignment = Alignment.CenterVertically,
@@ -484,11 +490,14 @@ private fun PlayerBar(
   }
 }
 
+/** The button to start on: [tag], unless it's one of the player's that isn't there now. */
+internal fun buttonOrPlay(tag: String, player: PlayerState): String =
+  if (tag in PLAYER_TAGS && tag !in playerTags(player)) TAG_PLAY else tag
+
 private fun playerTags(player: PlayerState): List<String> = when (player) {
   is PlayerState.Stopped -> listOf(TAG_PLAY)
   is PlayerState.Loading -> listOf(TAG_STOP, TAG_PLAY)
-  is PlayerState.Active ->
-    listOf(TAG_STOP, TAG_PREVIOUS, TAG_PLAY, "button_next_verse", "button_repeat", "button_speed")
+  is PlayerState.Active -> PLAYER_TAGS
 }
 
 @Composable
@@ -529,11 +538,11 @@ private fun RowScope.PlayerButtons(
   )
   if (player is PlayerState.Active) {
     button(
-      "button_next_verse", QuranIcons.FastForward,
+      TAG_NEXT, QuranIcons.FastForward,
       stringResource(AudioBarR.string.audio_next_ayah), actions.nextVerse
     )
     button(
-      "button_repeat", QuranIcons.Repeat, stringResource(AudioBarR.string.audio_repeat), actions.changeRepeat,
+      TAG_REPEAT, QuranIcons.Repeat, stringResource(AudioBarR.string.audio_repeat), actions.changeRepeat,
       value = when (player.repeat) {
         0 -> null
         -1 -> stringResource(CoreR.string.infinity)
@@ -541,7 +550,7 @@ private fun RowScope.PlayerButtons(
       }
     )
     button(
-      "button_speed", QuranIcons.Speed, stringResource(AudioBarR.string.audio_playback_speed), actions.changeSpeed,
+      TAG_SPEED, QuranIcons.Speed, stringResource(AudioBarR.string.audio_playback_speed), actions.changeSpeed,
       value = player.speed.takeIf { it != 1f }?.toString()
     )
   }

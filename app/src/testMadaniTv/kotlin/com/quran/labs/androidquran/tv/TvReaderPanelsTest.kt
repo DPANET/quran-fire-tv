@@ -191,6 +191,83 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     waitFor(500)
     assertFocused("button_suras")
   }
+
+  @Test
+  fun `the bars stay for ten seconds after the last button`() {
+    openControls()
+    waitFor(9_000)
+    press(forward)
+    waitFor(9_000)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+    waitFor(1_500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+  }
+
+  @Test
+  fun `the bars open on the button that was pressed last`() {
+    openControls()
+    val bookmark = TOP_BAR.indexOf("button_bookmark")
+    repeat(bookmark) { press(forward) }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    // only passing over a button doesn't count
+    press(forward)
+    back()
+    reopenControls()
+    assertFocused("button_bookmark")
+
+    // and when they hid by themselves
+    waitFor(TvReaderActivity.HIDE_CONTROLS_MS + 500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+    reopenControls()
+    assertFocused("button_bookmark")
+
+    // the screen is made again to show one page or two
+    controller.recreate()
+    settle()
+    reopenControls()
+    assertFocused("button_bookmark")
+
+    // a sura from the list starts afresh
+    controller.close()
+    openControls()
+  }
+
+  @Test
+  fun `a recitation starts on play, and then the last button counts`() {
+    openControls()
+    press(forward)
+    press(forward)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    back()
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    assertFocused(TAG_PLAY)
+    // gives up on the download, which would go on showing here
+    press(KeyEvent.KEYCODE_MEDIA_STOP)
+    recite(PlaybackStatus.PLAYING)
+    back()
+    reopenControls()
+    assertFocused(TAG_PLAY)
+
+    press(KeyEvent.KEYCODE_DPAD_RIGHT)
+    assertFocused("button_next_verse")
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    back()
+    reopenControls()
+    assertFocused("button_next_verse")
+
+    // that button isn't there without a recitation
+    back()
+    setStatus(AudioStatus.Stopped)
+    waitFor(500)
+    reopenControls()
+    assertFocused(TAG_PLAY)
+  }
+
+  private fun reopenControls() {
+    press(KeyEvent.KEYCODE_MENU)
+    waitFor(500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+  }
   // endregion
 
   // region Fitting the screen

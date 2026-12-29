@@ -146,6 +146,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var reciters by mutableStateOf<List<QariItem>>(emptyList())
   private var playerState by mutableStateOf<PlayerState>(PlayerState.Stopped)
   private var firstFocus by mutableStateOf(TAG_SURAS)
+
+  /** The button of the bars that was pressed last, which they open on again. */
+  private var lastButton: String? = null
   private var tafsir by mutableStateOf<InlineTranslationState?>(null)
 
   /** Whether the verses show with their translation or tafsir, and not as pages. */
@@ -202,6 +205,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     isLeftNext = prefs.getBoolean(TvDefaults.PREF_LEFT_IS_NEXT, true)
     isNight = quranSettings.isNightMode
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
+    lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
 
     setUpViews()
     onBackPressedDispatcher.addCallback(this) { onBack() }
@@ -488,15 +492,20 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
 
   private val playerActions = PlayerActions(
-    playOrPause = ::playOrPause,
-    stop = { player.stop() },
-    previousVerse = { player.previousVerse() },
-    nextVerse = { player.nextVerse() },
-    changeRepeat = { player.changeRepeat() },
-    changeSpeed = { player.changeSpeed() },
-    showReciters = ::showReciters,
+    playOrPause = remembering(TAG_PLAY, ::playOrPause),
+    stop = remembering(TAG_STOP) { player.stop() },
+    previousVerse = remembering(TAG_PREVIOUS) { player.previousVerse() },
+    nextVerse = remembering(TAG_NEXT) { player.nextVerse() },
+    changeRepeat = remembering(TAG_REPEAT) { player.changeRepeat() },
+    changeSpeed = remembering(TAG_SPEED) { player.changeSpeed() },
+    showReciters = remembering(TAG_RECITER, ::showReciters),
     chooseReciter = ::chooseReciter
   )
+
+  private fun remembering(tag: String, onClick: () -> Unit): () -> Unit = {
+    lastButton = tag
+    onClick()
+  }
 
   private fun playOrPause() {
     when {
@@ -584,7 +593,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   /** Starting takes a moment, so the bars show that something is happening. */
   private fun pressPlay() {
-    if (!player.isActive && panel is ReaderPanel.None) openPanel(ReaderPanel.Controls, focus = TAG_PLAY)
+    if (!player.isActive) {
+      lastButton = TAG_PLAY
+      if (panel is ReaderPanel.None) openPanel(ReaderPanel.Controls)
+    }
     playOrPause()
   }
 
@@ -764,9 +776,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun openPanel(
     panel: ReaderPanel,
-    focus: String = if (player.isActive) TAG_PLAY else TAG_SURAS
+    focus: String = lastButton ?: if (player.isActive) TAG_PLAY else TAG_SURAS
   ) {
-    firstFocus = focus
+    firstFocus = buttonOrPlay(focus, playerState)
     val isTafsirChange = (panel is ReaderPanel.Tafsir) != (this.panel is ReaderPanel.Tafsir)
     this.panel = panel
     if (isTafsirChange) fitPageBesideTafsir()
@@ -794,8 +806,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (panel !is ReaderPanel.Controls || isScreenReaderOn()) return
     hidePanelJob = lifecycleScope.launch {
       delay(HIDE_CONTROLS_MS)
-      // a download shows how far it is
-      player.state.first { it !is PlayerState.Loading }
+      if (playerState is PlayerState.Loading) {
+        // a download shows how far it is, and then there's time to use the buttons
+        player.state.first { it !is PlayerState.Loading }
+        delay(HIDE_CONTROLS_MS)
+      }
       closePanel()
     }
   }
@@ -861,7 +876,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       button("button_settings", R.string.menu_settings, QuranIcons.Settings) {
         startActivity(Intent(this, QuranPreferenceActivity::class.java))
       }
-    )
+    ).map { it.copy(onClick = remembering(it.tag, it.onClick)) }
   }
 
   private fun button(tag: String, label: Int, icon: ImageVector, onClick: () -> Unit) =
@@ -870,7 +885,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun verseButtons(): List<PanelButton> = listOfNotNull(
     button("button_play_verse", R.string.tv_play_from_verse, QuranIcons.PlayArrow) {
       val verse = selectedVerse
-      openPanel(ReaderPanel.Controls, focus = TAG_PLAY)
+      lastButton = TAG_PLAY
+      openPanel(ReaderPanel.Controls)
       if (verse != null) player.play(verse, isDualPages)
     },
     // with translations showing, it's already there under the verse
@@ -983,6 +999,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     outState.putBoolean(STATE_WAITING_FOR_TRANSLATION, isWaitingForTranslation)
     outState.putBoolean(STATE_WAITING_FOR_TAFSIR, isWaitingForTafsir)
     selectedVerse?.let { outState.putIntArray(STATE_VERSE, intArrayOf(it.sura, it.ayah)) }
+    outState.putString(STATE_LAST_BUTTON, lastButton)
     outState.putString(STATE_SESSION, recentPagePresenter.sessionId)
     super.onSaveInstanceState(outState)
   }
@@ -1015,7 +1032,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     const val EXTRA_AYAH = "highlightAyah"
     const val EXTRA_JUMP_TO_TRANSLATION = "jumpToTranslation"
 
-    internal const val HIDE_CONTROLS_MS = 5_000L
+    internal const val HIDE_CONTROLS_MS = 10_000L
     internal const val KEEP_SCREEN_ON_MS = 10 * 60_000L
     private const val MESSAGE_MS = 8_000L
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -1023,6 +1040,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val STATE_PAGE = "page"
     private const val STATE_VERSE = "verse"
     private const val STATE_SESSION = "session"
+    private const val STATE_LAST_BUTTON = "lastButton"
     private const val STATE_TRANSLATION = "translation"
     private const val STATE_WAITING_FOR_TRANSLATION = "waitingForTranslation"
     private const val STATE_WAITING_FOR_TAFSIR = "waitingForTafsir"
