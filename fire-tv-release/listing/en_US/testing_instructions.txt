@@ -3,8 +3,9 @@ No account or login is needed. The app needs an internet connection. On the firs
 Remote control:
 - The app opens on the list of surahs. Select opens a surah in the reader.
 - In the reader, Left opens the next page and Right the page before, as in a printed Arabic book.
-- Up and Down move between ayahs. Select on an ayah opens its menu: play from here, tafsir, bookmark.
+- Up and Down move between ayahs. Select on an ayah opens its menu: play from here, tafsir, bookmark, favorite.
 - Select with no ayah chosen shows the bars at the top and bottom. The Menu button does too.
+- While a recitation is on, the headphones button at the bottom opens the listening view, which shows only the ayah being recited. There Select pauses, Left and Right change the ayah, and Up or Down shows the buttons, with a timer that stops the recitation.
 - Back closes one thing at a time, then returns to the list, then leaves the app.
 - Play/Pause, Rewind and Fast Forward control the recitation.
 

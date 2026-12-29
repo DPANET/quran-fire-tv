@@ -3,9 +3,10 @@ No account or login is needed. The app is only for TVs and needs an internet con
 This is a book that can also be listened to, so the remote works as in a reader, with sound or without:
 - The app opens on the list of surahs. OK opens a surah in the reader.
 - Left opens the next page and Right the page before, as in a printed Arabic book. They turn pages during a recitation too, so that people can read along or ahead.
-- Up and Down move between ayahs. OK on an ayah opens its menu: play from here, tafsir, bookmark. With an ayah chosen, Left and Right go to the other of the two pages before they turn them.
+- Up and Down move between ayahs. OK on an ayah opens its menu: play from here, tafsir, bookmark, favorite. With an ayah chosen, Left and Right go to the other of the two pages before they turn them.
 - OK with no ayah chosen shows the controls, Pause among them.
 - Play/Pause on the remote pauses and resumes the recitation at any time. Rewind and Fast Forward, where the remote has them, go to the ayah before or after.
+- While a recitation is on, the headphones button at the bottom opens the listening view, which shows only the ayah being recited. There OK pauses, Left and Right change the ayah, and Up or Down shows the buttons, with a timer that stops the recitation.
 - Back closes one thing at a time, then returns to the list, then leaves the app.
 
 Sound and screen:
