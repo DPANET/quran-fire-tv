@@ -82,7 +82,8 @@ In the Developer Console, make a security profile and attach it to the App Submi
 
 - [ ] A [developer account](https://play.google.com/console/signup) with a verified identity. A personal account must first [test with at least 12 people for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465), and as the app is only for TVs, each of them needs one with Google TV or Android TV
 - [ ] The app tried on a real Google TV
-- [ ] A new app, with the release type Android TV added in its settings
+- [ ] A new app. Under "Test and release", "Advanced settings", "Form factors", add Android TV, choose its own release track, and opt in
+- [ ] First an internal test, which takes up to 100 people and can start before the store page is finished
 - [ ] The bundle from `quran-tv-google-play`. Google signs what people install, and knows from our key that an upload is ours
 - [ ] Texts from `google-play/en_US/`, with `review_notes.txt` for the reviewer
 - [ ] Pictures from `google-play/images/`: icon, feature graphic, TV banner, and the TV screenshots. The app's own tests drew those; ones taken on a TV with `screenshots.py` are better
