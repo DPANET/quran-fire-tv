@@ -26,10 +26,12 @@ object ToastCompat {
 
   @JvmStatic
   fun makeText(context: Context, message: CharSequence, duration: Int): Toast {
-    @SuppressLint("ShowToast") val toast = Toast.makeText(context, message, duration)
+    // Android can hold on to a toast's context after the toast is gone, so don't give it a screen.
+    val appContext = context.applicationContext
+    @SuppressLint("ShowToast") val toast = Toast.makeText(appContext, message, duration)
     if (Build.VERSION.SDK_INT < ANDROID_R) {
       // It's unclear what behavior `Toast.setView()` has on R and above, hence the guard.
-      toast.view = createToastView(context, message)
+      toast.view = createToastView(appContext, message)
     }
     return toast
   }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LeakCanary stops the app for about 10 seconds to save a dump, and a TV then says that the app is
+     not responding. To look for leaks, set these to true. -->
+<resources>
+  <bool name="leak_canary_watcher_auto_install">false</bool>
+  <bool name="leak_canary_plumber_auto_install">false</bool>
+  <bool name="leak_canary_add_launcher_icon">false</bool>
+</resources>
