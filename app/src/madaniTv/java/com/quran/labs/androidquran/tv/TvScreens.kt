@@ -30,6 +30,9 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import androidx.lifecycle.withStarted
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager.widget.ViewPager
@@ -41,10 +44,13 @@ import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.SearchActivity
 import com.quran.labs.androidquran.common.ui.core.darkSurface
 import com.quran.labs.androidquran.common.ui.core.lightSurface
+import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.ui.QuranActivity
 import com.quran.mobile.feature.downloadmanager.AudioManagerActivity
 import com.quran.mobile.feature.downloadmanager.SheikhAudioDownloadsActivity
 import dev.zacsweers.metro.ContributesTo
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @ContributesTo(AppScope::class)
 interface TvScreensComponent {
@@ -65,6 +71,7 @@ class TvScreens : ActivityLifecycleCallbacks {
     setUp(activity)
     // it offers to download the times that are missing, and these only come with the app
     if (activity is AudioManagerActivity || activity is SheikhAudioDownloadsActivity) installTimings(activity)
+    if (activity is QuranActivity && savedInstanceState == null) openLastPage(activity)
     (activity as? FragmentActivity)?.supportFragmentManager
       ?.registerFragmentLifecycleCallbacks(TvFragments, true)
   }
@@ -102,6 +109,20 @@ class TvScreens : ActivityLifecycleCallbacks {
   override fun onActivityStopped(activity: Activity) = Unit
   override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
   override fun onActivityDestroyed(activity: Activity) = Unit
+
+  /** Starting the app goes on where the reading stopped. Back leads to the suras, which is where it starts without one. */
+  private fun openLastPage(activity: QuranActivity) {
+    val intent = activity.intent
+    // only the start of the app has the first, and a change of language opens the same intent again
+    if (!intent.hasExtra(QuranActivity.EXTRA_SHOW_TRANSLATION_UPGRADE) || intent.hasExtra(EXTRA_IS_STARTED)) return
+    intent.putExtra(EXTRA_IS_STARTED, true)
+    activity.lifecycleScope.launch {
+      // it doesn't have its parts until it's created
+      activity.lifecycle.withStarted {}
+      val page = activity.latestPageTracker.latestPage.first()
+      if (page != Constants.NO_PAGE) activity.lifecycle.withResumed { activity.jumpTo(page) }
+    }
+  }
 
   private fun installTimings(activity: Activity) {
     val component = (activity.application as QuranApplication).applicationComponent as TvScreensComponent
@@ -173,6 +194,7 @@ class TvScreens : ActivityLifecycleCallbacks {
 
   private companion object {
     const val TEXT_SCALE = 1.17f
+    const val EXTRA_IS_STARTED = "tvIsStarted"
   }
 }
 
