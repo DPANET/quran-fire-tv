@@ -649,7 +649,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       assertThat(reader.currentPage).isEqualTo(51)
       val width = if (next == PageView.FULL_WIDTH) pager.width * 4 / 5 else pager.width
       assertThat(pageBounds().map { it.width() }.distinct()).containsExactly(width)
-      compose.onAllNodesWithTag("page_names").assertCountEquals(if (next == PageView.WHOLE_PAGE) 1 else 0)
+      compose.onAllNodesWithTag("page_sura").assertCountEquals(if (next == PageView.WHOLE_PAGE) 1 else 0)
       next
     }
   }
@@ -685,12 +685,12 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       val page = reader.quranInfo.getPageNumberForSura(sura)
       showPage(page)
       waitFor(300)
-      assertThat(texts()).contains(reader.quranDisplayData.getSuraNameFromPage(reader, page, false))
+      assertThat(texts()).contains(reader.quranDisplayData.getSuraNameFromPage(reader, page, true))
       assertThat(texts()).contains(number(page))
       assertTextFits()
       // the letters of the page are in the 310 dp in the middle
       val density = reader.resources.displayMetrics.density
-      listOf("page_names", "page_number").map(::bounds).forEach {
+      listOf("page_sura", "page_juz", "page_number").map(::bounds).forEach {
         assertThat(it.right <= 320 * density || it.left >= 640 * density).isTrue()
         assertThat(it.left >= 48 * density && it.right <= 912 * density).isTrue()
       }

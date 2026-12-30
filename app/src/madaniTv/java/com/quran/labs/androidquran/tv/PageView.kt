@@ -3,21 +3,18 @@ package com.quran.labs.androidquran.tv
 import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.quran.labs.androidquran.R
@@ -74,31 +71,21 @@ internal fun PageViewList(current: PageView, isOpen: Boolean, onChoose: (PageVie
   onChoose = { onChoose(PageView.entries[it]) }
 )
 
-/** The names that a whole page has no room for, on either side of it. */
+/** What the phone has above and below a whole page, in the corners, as the page takes all of the height. */
 @Composable
 internal fun WholePageNames(sura: String, juz: String, page: String, isNight: Boolean) = FixedTextSize {
-  Box(Modifier.fillMaxSize()) {
-    val name = if (isNight) Color(0xFFC3CBD1) else Color(0xFF33424C)
-    val detail = if (isNight) Color(0xFF9AA4AB) else Color(0xFF55636C)
-    Side(
-      sura, juz, name, detail, TextAlign.End,
-      Modifier.align(Alignment.CenterStart).padding(start = SideEdge).testTag("page_names")
-    )
-    Side(
-      page, stringResource(R.string.tv_page), name, detail, TextAlign.Start,
-      Modifier.align(Alignment.CenterEnd).padding(end = SideEdge).testTag("page_number")
-    )
+  Box(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
+    val color = if (isNight) Color(0xFF9AA4AB) else Color(0xFF55636C)
+    // on the same sides in every language, as on the phone
+    listOf(
+      Triple(sura, "page_sura", AbsoluteAlignment.TopLeft),
+      Triple(juz, "page_juz", AbsoluteAlignment.TopRight),
+      Triple(page, "page_number", AbsoluteAlignment.BottomRight)
+    ).forEach { (text, tag, corner) ->
+      Label(text, 16, color, modifier = Modifier.align(corner).widthIn(max = CornerWidth).testTag(tag))
+    }
   }
 }
 
-@Composable
-private fun Side(title: String, subtitle: String, name: Color, detail: Color, align: TextAlign, modifier: Modifier) =
-  Column(modifier) {
-    val line = Modifier.width(SideWidth)
-    Label(title, 24, name, FontWeight.Medium, line, maxLines = 2, align = align)
-    Label(subtitle, 18, detail, modifier = line, align = align)
-  }
-
 // between the edge that a TV can cut off and the page, whose text is 310 of the 960 wide
-private val SideEdge = 48.dp
-private val SideWidth = 245.dp
+private val CornerWidth = 265.dp

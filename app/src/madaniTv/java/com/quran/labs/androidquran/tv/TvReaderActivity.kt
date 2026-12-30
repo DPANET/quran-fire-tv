@@ -77,6 +77,7 @@ import com.quran.labs.androidquran.ui.TranslationManagerActivity
 import com.quran.labs.androidquran.ui.fragment.TabletFragment
 import com.quran.labs.androidquran.ui.fragment.TranslationFragment
 import com.quran.labs.androidquran.ui.helpers.AyahSelectedListener
+import com.quran.labs.androidquran.ui.helpers.QuranDisplayHelper
 import com.quran.labs.androidquran.ui.helpers.QuranPage
 import com.quran.labs.androidquran.ui.helpers.QuranPageAdapter
 import com.quran.labs.androidquran.ui.translation.TranslationPlace
@@ -359,8 +360,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       setContent {
         if (pageView == PageView.WHOLE_PAGE && !isTranslation && panel !is ReaderPanel.Tafsir) {
           WholePageNames(
-            quranDisplayData.getSuraNameFromPage(this@TvReaderActivity, page, false),
-            quranDisplayData.getJuzDisplayStringForPage(this@TvReaderActivity, page),
+            quranDisplayData.getSuraNameFromPage(this@TvReaderActivity, page, true),
+            quranDisplayData.getJuzDisplayStringForPage(this@TvReaderActivity, page) +
+              QuranDisplayHelper.displayRub3(this@TvReaderActivity, quranInfo, page),
             QuranUtils.getLocalizedNumber(page),
             isNight
           )
