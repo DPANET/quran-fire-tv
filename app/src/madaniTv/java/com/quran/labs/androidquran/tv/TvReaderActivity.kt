@@ -163,6 +163,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private val isDualPages: Boolean get() = pageView == PageView.TWO_PAGES
   private var isLineByLine = false
 
+  private var isListAskedFor = false
+
   private val pages = MutableStateFlow<Int?>(null)
   private var page by mutableIntStateOf(1)
   private var bookmarks by mutableStateOf<ReadingBookmarks?>(null)
@@ -1234,6 +1236,15 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
+  /** The sura of the verse that's selected or recited, or else of the page. */
+  internal fun suraPlace(): SuraPlace {
+    val shown = firstVerseShown()..lastVerseShown()
+    val verse = listOfNotNull(selectedVerse, player.currentVerse).firstOrNull { it in shown }
+    val sura = verse?.sura ?: quranInfo.getSuraNumberFromPage(page)
+    val others = if (verse == null) shown.start.sura..shown.endInclusive.sura else sura..sura
+    return SuraPlace(sura, others, isListAskedFor)
+  }
+
   private fun firstVerseShown(): SuraAyah = firstVerseOf(page)
 
   private fun firstVerseOf(page: Int): SuraAyah {
@@ -1362,7 +1373,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun controlButtons(): List<PanelButton> {
     val target = pageTarget()
     return listOf(
-      button(TAG_SURAS, R.string.tv_sura_list, TvIcons.List) { finish() },
+      button(TAG_SURAS, R.string.tv_sura_list, TvIcons.List) {
+        isListAskedFor = true
+        finish()
+      },
       button("button_search", R.string.menu_search, QuranIcons.Search) {
         startActivity(Intent(this, SearchActivity::class.java))
       },

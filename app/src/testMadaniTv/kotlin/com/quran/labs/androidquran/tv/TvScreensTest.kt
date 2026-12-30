@@ -42,7 +42,11 @@ import com.quran.labs.androidquran.pageselect.PageSelectActivity
 import com.quran.labs.androidquran.ui.QuranActivity
 import com.quran.labs.androidquran.ui.TranslationManagerActivity
 import com.quran.labs.androidquran.ui.adapter.TranslationsAdapter
+import com.quran.labs.androidquran.ui.fragment.SuraListFragment
 import com.quran.labs.androidquran.util.QuranSettings
+import com.quran.labs.androidquran.util.QuranUtils
+import com.quran.data.core.QuranInfo
+import com.quran.labs.androidquran.pages.data.madani.MadaniDataSource
 import com.quran.mobile.feature.downloadmanager.AudioManagerActivity
 import com.quran.mobile.feature.downloadmanager.SheikhAudioDownloadsActivity
 import com.quran.mobile.feature.pagetheme.R as PageThemeR
@@ -126,6 +130,101 @@ abstract class TvScreensTest {
     focused().performClick()
     assertThat(shadowOf(activity).nextStartedActivity.component?.className).endsWith(".PagerActivity")
   }
+
+  @Test
+  fun `the list has every sura in the row that's worked out for it`() {
+    openLists()
+    val list = suraList()
+    val info = quranInfo()
+    listOf(0, 3).forEach { bookmarks ->
+      val rows = list.adapter!!.itemCount + bookmarks
+      val found = (1..114).map { info.suraRow(it, rows) - bookmarks }
+      assertThat(found).isInStrictOrder()
+      found.forEachIndexed { index, row ->
+        val holder = list.adapter!!.createViewHolder(list, list.adapter!!.getItemViewType(row))
+        list.adapter!!.bindViewHolder(holder, row)
+        val number = holder.itemView.findViewById<TextView>(R.id.suraNumber).text.toString()
+        assertThat(number).isEqualTo(QuranUtils.getLocalizedNumber(index + 1))
+      }
+    }
+  }
+
+  @Test
+  fun `coming from the reader, the list is on the sura that was read`() {
+    openLists()
+    val info = quranInfo()
+    listOf(true, false).forEach { isDual ->
+      prefs.edit().putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, isDual).commit()
+      ((1..604).shuffled().take(8) + listOf(604, 1)).forEach { page ->
+        val before = focusedSura()
+        val shown = read(page)
+        assertThat(shown).isEqualTo(if (isDual && page % 2 == 0) page - 1 else page)
+        val last = info.getPageBounds(if (isDual) shown + 1 else shown)[2]
+        // a sura that's on the page anyway stays
+        val sura = before?.takeIf { it in info.getPageBounds(shown)[0]..last } ?: info.getSuraNumberFromPage(shown)
+        assertWithMessage("page $page").that(focusedSura()).isEqualTo(sura)
+        assertFocusShows()
+      }
+    }
+    // the remote goes on from there
+    read(300)
+    val sura = focusedSura()!!
+    repeat(3) { press(DOWN) }
+    assertThat(focusedSura() ?: sura + 1).isGreaterThan(sura)
+  }
+
+  @Test
+  fun `a verse says which of the suras on the page it is, and so does the row that was opened`() {
+    openLists()
+    read(604) { ReflectionHelpers.setField(it, "selectedVerse", SuraAyah(114, 2)) }
+    assertThat(focusedSura()).isEqualTo(114)
+    // 112 is the first on this page
+    read(604)
+    assertThat(focusedSura()).isEqualTo(114)
+    read(601)
+    assertThat(focusedSura()).isEqualTo(103)
+  }
+
+  @Test
+  fun `the button of the list leads to the suras, and back to the tab that was open`() {
+    openLists()
+    val pager = activity.findViewById<ViewPager>(R.id.index_pager)
+    val suras = pager.currentItem
+    press(if (suras == 0) RIGHT else LEFT)
+    val juz = pager.currentItem
+    assertThat(juz).isNotEqualTo(suras)
+    read(441)
+    assertThat(pager.currentItem).isEqualTo(juz)
+    read(441) { reader -> ReflectionHelpers.setField(reader, "isListAskedFor", true) }
+    assertThat(pager.currentItem).isEqualTo(suras)
+    assertThat(focusedSura()).isEqualTo(36)
+    assertFocusShows()
+  }
+
+  /** Opens the reader over the lists and leaves it, and gives the first page that it showed. */
+  private fun read(page: Int, action: (TvReaderActivity) -> Unit = {}): Int {
+    controller!!.pause()
+    val intent = Intent(context, TvReaderActivity::class.java).putExtra("page", page)
+    val reader = Robolectric.buildActivity(TvReaderActivity::class.java, intent).setup()
+    shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+    val shown = reader.get().currentPage
+    action(reader.get())
+    reader.pause()
+    controller!!.resume()
+    reader.stop().destroy()
+    settle(600)
+    return shown
+  }
+
+  private fun suraList(): RecyclerView = (activity as QuranActivity).supportFragmentManager.fragments
+    .first { it is SuraListFragment }.requireView().findViewById(R.id.recycler_view)
+
+  private fun focusedSura(): Int? {
+    val number = (focused() as ViewGroup).descendants.firstOrNull { it.id == R.id.suraNumber } as? TextView
+    return (1..114).firstOrNull { QuranUtils.getLocalizedNumber(it) == number?.text?.toString() }
+  }
+
+  private fun quranInfo() = QuranInfo(MadaniDataSource())
 
   @Test
   fun `right and left go through the lists, and an empty list leaves the remote on its tab`() {
