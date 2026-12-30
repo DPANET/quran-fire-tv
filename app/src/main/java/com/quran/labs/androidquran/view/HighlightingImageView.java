@@ -466,8 +466,9 @@ public class HighlightingImageView extends AppCompatImageView {
     // (for top text and bottom text)
     // (p.s. parts of the glyphs will be below the baseline such as a
     // 'y' or 'ي')
-    overlayParams.topBaseline = -fm.top;
-    overlayParams.bottomBaseline = getHeight() - fm.bottom;
+    final int offset = getResources().getDimensionPixelSize(R.dimen.page_overlay_offset);
+    overlayParams.topBaseline = -fm.top + offset;
+    overlayParams.bottomBaseline = getHeight() - fm.bottom - offset;
 
     // Calculate the horizontal margins off the edge of screen
     overlayParams.offsetX = Math.min(
@@ -487,6 +488,9 @@ public class HighlightingImageView extends AppCompatImageView {
           nightModeTextBrightness, nightModeTextBrightness);
     }
     overlayParams.paint.setColor(overlayColor);
+    if (isNightMode) {
+      overlayParams.paint.setAlpha(getResources().getInteger(R.integer.page_overlay_night_alpha));
+    }
   }
 
   private void overlayText(Canvas canvas, Matrix matrix) {

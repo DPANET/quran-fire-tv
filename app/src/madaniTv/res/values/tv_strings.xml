@@ -10,7 +10,8 @@
   <string name="tv_view_whole_page">Whole page</string>
   <string name="tv_view_whole_page_detail">All the lines of one page</string>
   <!-- under the number of a page -->
-  <string name="tv_page_dark">Dark page</string>
+  <string name="tv_page_soft_dark">Soft dark page</string>
+  <string name="tv_page_night_dim">Night dim page</string>
   <string name="tv_page_light">Light page</string>
   <string name="tv_add_page_bookmark">Bookmark page</string>
   <string name="tv_bookmark">Bookmark</string>

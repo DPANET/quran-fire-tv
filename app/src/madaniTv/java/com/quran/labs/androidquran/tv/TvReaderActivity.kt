@@ -93,7 +93,6 @@ import com.quran.mobile.di.QuranReadingActivityComponentProvider
 import com.quran.mobile.di.QuranReadingPageComponent
 import com.quran.mobile.di.QuranReadingPageComponentProvider
 import com.quran.mobile.feature.audiobar.R as AudioBarR
-import com.quran.mobile.feature.pagetheme.PageThemeConstants
 import com.quran.mobile.feature.translation.inline.InlineTranslationState
 import com.quran.mobile.linebyline.data.model.PageModel
 import com.quran.page.common.factory.PageViewFactoryProvider
@@ -174,7 +173,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var favorites by mutableStateOf<Set<SuraAyah>?>(null)
   private var favoritesId: String? = null
   private var isLeftNext = true
-  private var isNight by mutableStateOf(true)
+  private var look by mutableStateOf(PageLook.LIGHT)
   private var message by mutableStateOf<String?>(null)
   private var reciter by mutableStateOf("")
   private var reciterId by mutableIntStateOf(-1)
@@ -271,7 +270,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     (pagerActivityComponent as TvReaderComponent).inject(this)
 
     isLeftNext = prefs.getBoolean(TvDefaults.PREF_LEFT_IS_NEXT, true)
-    isNight = quranSettings.isNightMode
+    look = PageLook.from(prefs, quranSettings.isNightMode)
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
     lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
     lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
@@ -343,7 +342,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
     viewPager.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
       override fun onChildViewAdded(parent: View, child: View) {
-        if (isDualPages) child.lists().forEach { it.addItemDecoration(PageMark(::isNight) { verse -> isInUse(verse) }) }
+        child.foreground = DarkPageLine(isDualPages && child.lists().isEmpty()) { look.isDark }
+        if (isDualPages) child.lists().forEach { it.addItemDecoration(PageMark({ look.isDark }) { verse -> isInUse(verse) }) }
       }
 
       override fun onChildViewRemoved(parent: View, child: View) = Unit
@@ -366,7 +366,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
             quranDisplayData.getJuzDisplayStringForPage(this@TvReaderActivity, page) +
               QuranDisplayHelper.displayRub3(this@TvReaderActivity, quranInfo, page),
             QuranUtils.getLocalizedNumber(page),
-            isNight
+            look
           )
         }
         ReaderPanels(
@@ -1370,7 +1370,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun pageTarget() =
     ReadingBookmarkTarget.Page(page, (page + 1).takeIf { isDualPages && quranInfo.isValidPage(it) })
 
-  private fun controlButtons(): List<PanelButton> {
+  internal fun controlButtons(): List<PanelButton> {
     val target = pageTarget()
     return listOf(
       button(TAG_SURAS, R.string.tv_sura_list, TvIcons.List) {
@@ -1397,12 +1397,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       button(TAG_VIEW, R.string.tv_page_view, pageView.icon) { openPanel(ReaderPanel.PageViews) },
       PanelButton(
         "button_page_color",
-        getString(if (isNight) R.string.tv_page_light else R.string.tv_page_dark),
+        getString(look.next.label),
         PanelIcon.Resource(R.drawable.ic_page_theme)
       ) {
-        isNight = !isNight
-        quranSettings.pageAppearance =
-          if (isNight) PageThemeConstants.PAGE_APPEARANCE_DARK else PageThemeConstants.PAGE_APPEARANCE_LIGHT
+        look = look.next
+        look.save(prefs)
         updateBackground()
         refreshPages()
         reloadTranslations()
@@ -1543,14 +1542,17 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
   // endregion
 
-  private fun updateBackground() = root.setBackgroundColor(
-    // white from edge to edge glares on a TV, and hides where the book ends
-    if (quranSettings.isLightPage && !isTranslation) {
-      getColor(R.color.tv_around_light_pages)
-    } else {
-      quranSettings.pageThemeBackgroundColor
-    }
-  )
+  private fun updateBackground() {
+    look.applyTo(viewPager)
+    root.setBackgroundColor(
+      when {
+        look.isDark -> look.background
+        // white from edge to edge glares on a TV, and hides where the book ends
+        quranSettings.isLightPage && !isTranslation -> getColor(R.color.tv_around_light_pages)
+        else -> quranSettings.pageThemeBackgroundColor
+      }
+    )
+  }
 
   private fun showMessage(text: String) {
     message = text
@@ -1609,7 +1611,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   override fun onResume() {
     super.onResume()
-    isNight = quranSettings.isNightMode
+    look = PageLook.from(prefs, quranSettings.isNightMode)
     updateBackground()
     refreshPages()
     recentPagePresenter.bind(pages.filterNotNull())

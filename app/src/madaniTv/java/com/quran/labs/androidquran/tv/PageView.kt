@@ -73,9 +73,9 @@ internal fun PageViewList(current: PageView, isOpen: Boolean, onChoose: (PageVie
 
 /** What the phone has above and below a whole page, in the corners, as the page takes all of the height. */
 @Composable
-internal fun WholePageNames(sura: String, juz: String, page: String, isNight: Boolean) = FixedTextSize {
+internal fun WholePageNames(sura: String, juz: String, page: String, look: PageLook) = FixedTextSize {
   Box(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp)) {
-    val color = if (isNight) Color(0xFF9AA4AB) else Color(0xFF55636C)
+    val color = Color(look.names)
     // on the same sides in every language, as on the phone
     listOf(
       Triple(sura, "page_sura", AbsoluteAlignment.TopLeft),

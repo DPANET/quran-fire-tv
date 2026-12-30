@@ -13,11 +13,12 @@ import com.quran.mobile.common.ui.core.R as UiCoreR
 object HighlightTypes {
 
   @JvmField
-  val JUMP =      HighlightType(0,  R.color.selection_highlight, HIGHLIGHT, isSingle = true)
+  val JUMP =      HighlightType(0,  R.color.selection_highlight, HIGHLIGHT, isSingle = true, nightColorResId = R.color.selection_highlight_night)
   @JvmField
-  val SELECTION = HighlightType(1,  R.color.selection_highlight, HIGHLIGHT, isSingle = true)
+  val SELECTION = HighlightType(1,  R.color.selection_highlight, HIGHLIGHT, isSingle = true, nightColorResId = R.color.selection_highlight_night)
   @JvmField
-  val AUDIO =     HighlightType(2,  R.color.audio_highlight,     HIGHLIGHT, isSingle = true, isTransitionAnimated = true)
+  val AUDIO =     HighlightType(2,  R.color.audio_highlight,     HIGHLIGHT, isSingle = true, isTransitionAnimated = true,
+    nightColorResId = R.color.audio_highlight_night)
   val NOTE =      HighlightType(3,  R.color.note_highlight,      HIGHLIGHT)
   @JvmField
   val BOOKMARK =  HighlightType(4,  R.color.bookmark_highlight,  HIGHLIGHT)

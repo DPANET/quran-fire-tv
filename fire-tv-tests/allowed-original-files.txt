@@ -7,8 +7,11 @@ app/src/main/java/com/quran/labs/androidquran/ui/PagerActivity.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/QuranPageFragment.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/TabletFragment.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/TranslationFragment.kt
+app/src/main/java/com/quran/labs/androidquran/ui/helpers/HighlightTypes.kt
 app/src/main/java/com/quran/labs/androidquran/ui/translation/TranslationAdapter.kt
 app/src/main/java/com/quran/labs/androidquran/ui/util/ToastCompat.kt
+app/src/main/java/com/quran/labs/androidquran/view/HighlightingImageView.java
+app/src/main/java/com/quran/labs/androidquran/view/HighlightsDrawer.kt
 common/mapper/imlaei/src/main/kotlin/com/quran/mobile/mapper/imlaei/data/ImlaeiUthmaniDatabaseProvider.kt
 common/audio/catalogs/hafs.json
 common/audio/src/main/java/com/quran/labs/androidquran/common/audio/model/playback/AudioStatus.kt

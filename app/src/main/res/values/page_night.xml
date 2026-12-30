@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="selection_highlight_night">@color/selection_highlight</color>
+  <color name="audio_highlight_night">@color/audio_highlight</color>
+  <dimen name="page_overlay_offset">0dp</dimen>
+  <integer name="page_overlay_night_alpha">255</integer>
+</resources>

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Region
 import android.os.Build
@@ -61,6 +62,11 @@ class HighlightsDrawer(
               ColorUtils.setAlphaComponent(color, NIGHT_UNDERLAY_ALPHA)
             } else {
               color
+            }
+            HIGHLIGHT -> {
+              this.color = color
+              // over light letters, a color on top would only make them darker
+              if (isNightMode) this.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
             }
             else -> this.color = color
           }

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -16,7 +17,10 @@ import com.quran.data.model.SuraAyah
 import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
 import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.util.QuranFileUtils
+import com.quran.labs.androidquran.ui.helpers.HighlightTypes
 import com.quran.labs.androidquran.view.HighlightingImageView
+import com.quran.page.common.data.AyahBounds
+import com.quran.page.common.data.AyahCoordinates
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -101,6 +105,44 @@ class LongVersePageTest : TvRecitationTestBase() {
     assertThat(place[0]).isEqualTo(192)
     // with the edges of the book, as on the phone
     assertThat(page.width).isEqualTo(1920 - 2 * 192)
+  }
+
+  @Test
+  fun `the button goes through both dark looks, which make the selected verse brighter`() {
+    openPage()
+    val line = AyahBounds(1, 1, RectF(50f, topOf(1) - 20f, 950f, topOf(1) + 80f))
+    image().setAyahData(AyahCoordinates(49, mapOf("2:283" to listOf(line)), null))
+    image().highlightAyah(2, 283, -1, HighlightTypes.SELECTION)
+    val seen = PageLook.entries.map { look ->
+      val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+      assertThat(PageLook.from(prefs, reader.quranSettings.isNightMode)).isEqualTo(look)
+      val screen = takePicture(look.name)
+      val (top, bottom) = placeOf(1)
+      val (otherTop, otherBottom) = placeOf(6)
+      val colors = listOf(
+        screen.getPixel(960, (top + bottom) / 2), screen.getPixel(960, (otherTop + otherBottom) / 2), screen.getPixel(960, otherBottom + 15)
+      )
+      reader.controlButtons().single { it.tag == "button_page_color" }.onClick()
+      settle()
+      colors
+    }
+    assertThat(PageLook.from(PreferenceManager.getDefaultSharedPreferences(context), reader.quranSettings.isNightMode)).isEqualTo(PageLook.LIGHT)
+    for ((look, colors) in PageLook.entries.zip(seen).drop(1)) {
+      val (selected, text, background) = colors
+      assertWithMessage(look.name).that(Color.luminance(selected)).isGreaterThan(Color.luminance(text))
+      assertWithMessage(look.name).that(background).isEqualTo(look.background)
+    }
+  }
+
+  /** Also keeps it as a file, to look at, if there's a folder for it. */
+  private fun takePicture(name: String): Bitmap {
+    val root = reader.window.decorView
+    val picture = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+    root.draw(Canvas(picture))
+    System.getenv("TV_PICTURES")?.let { folder ->
+      File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    return picture
   }
 
   private fun openPage() {

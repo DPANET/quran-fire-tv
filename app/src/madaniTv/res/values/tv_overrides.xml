@@ -3,6 +3,15 @@
   <!-- the phone's highlight is too faint to follow from a sofa -->
   <color name="selection_highlight">#804694A6</color>
 
+  <!-- added to a dark page, so that the letters of the verse get brighter and not darker -->
+  <color name="selection_highlight_night">#0B2B37</color>
+  <color name="audio_highlight_night">#0B331A</color>
+
+  <!-- out of the edge that a TV can cut off, and not as bright as the text -->
+  <dimen name="page_overlay_size_scrollable">37dp</dimen>
+  <dimen name="page_overlay_offset">21dp</dimen>
+  <integer name="page_overlay_night_alpha">165</integer>
+
   <!-- "gapped" tells a viewer nothing, and in Arabic it reads as "offline" -->
   <string name="qari_basfar">Abdullah Basfar</string>
 
