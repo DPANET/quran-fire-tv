@@ -40,7 +40,7 @@ abstract class TvReaderActivityTest : TvReaderTestBase() {
   }
 
   @Test
-  fun `one large page turns one at a time`() {
+  fun `one page turns one at a time`() {
     PreferenceManager.getDefaultSharedPreferences(context).edit()
       .putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false).commit()
     open(page = 50)
@@ -263,12 +263,26 @@ abstract class TvReaderActivityTest : TvReaderTestBase() {
   }
 
   @Test
+  fun `one page from an earlier version becomes full width, with its names on it`() {
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    prefs.edit().clear().putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false).putBoolean(Constants.PREF_OVERLAY_PAGE_INFO, false).commit()
+    TvDefaults.apply(prefs)
+    assertThat(PageView.from(prefs)).isEqualTo(PageView.FULL_WIDTH)
+    assertThat(prefs.getBoolean(Constants.PREF_OVERLAY_PAGE_INFO, false)).isTrue()
+    // that's only once, and what's chosen in the settings afterwards stays
+    prefs.edit().putBoolean(Constants.PREF_OVERLAY_PAGE_INFO, false).commit()
+    TvDefaults.apply(prefs)
+    assertThat(prefs.getBoolean(Constants.PREF_OVERLAY_PAGE_INFO, true)).isFalse()
+  }
+
+  @Test
   fun `defaults suit a tv but keep earlier choices`() {
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     assertThat(prefs.getBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false)).isTrue()
     assertThat(prefs.getBoolean(Constants.PREF_PREFER_STREAMING, false)).isTrue()
     // the same light pages as on the phone
     assertThat(QuranSettings.getInstance(context).isLightPage).isTrue()
+    assertThat(PageView.from(prefs)).isEqualTo(PageView.TWO_PAGES)
     prefs.edit().putBoolean(Constants.PREF_PREFER_STREAMING, false).commit()
     TvDefaults.apply(prefs)
     assertThat(prefs.getBoolean(Constants.PREF_PREFER_STREAMING, true)).isFalse()

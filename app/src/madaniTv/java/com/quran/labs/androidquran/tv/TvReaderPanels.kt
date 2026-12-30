@@ -135,9 +135,20 @@ sealed interface ReaderPanel {
     val isAtLeft: Boolean = false
   ) : ReaderPanel
 
+  /** The list of page views, below the bars that it was opened from. */
+  data object PageViews : ReaderPanel
+
   /** The tafsir of one verse, over the page that the verse isn't on. */
   data class Tafsir(val title: String, val isAtLeft: Boolean) : ReaderPanel
 }
+
+/** What shows behind a list, or else the panel itself. */
+internal val ReaderPanel.behind: ReaderPanel
+  get() = when (this) {
+    is ReaderPanel.Bookmarks -> from
+    is ReaderPanel.PageViews -> ReaderPanel.Controls
+    else -> this
+  }
 
 class PlayerActions(
   val playOrPause: () -> Unit = {},
@@ -181,7 +192,10 @@ internal val PanelPadding = 18.dp
 private val ListOffset = 90.dp
 
 // puts the list of bookmarks under the middle of its button, the third of the seven in the top bar
-private val BookmarkListEnd = PanelMargin + PanelPadding + 58.dp * 4 + 27.dp - BookmarkListWidth / 2
+private val BookmarkListEnd = PanelMargin + PanelPadding + 58.dp * 4 + 27.dp - ChoiceListWidth / 2
+
+// the button of the page views is too near to the end for that, so their list ends with the buttons
+private val ViewListEnd = PanelMargin + PanelPadding
 
 private const val ENTER_MS = 260
 private const val EXIT_MS = 180
@@ -220,12 +234,14 @@ fun ReaderPanels(
   actions: PlayerActions,
   bookmarks: List<BookmarkChoice>,
   onChooseBookmark: (BookmarkChoice) -> Unit,
+  pageView: PageView,
+  onChooseView: (PageView) -> Unit,
   firstFocus: String
 ) {
   Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
     val isControls = panel is ReaderPanel.Controls
-    // what the list of bookmarks was opened from stays behind it, without its buttons
-    val shown = if (panel is ReaderPanel.Bookmarks) panel.from else panel
+    // what a list was opened from stays behind it, without its buttons
+    val shown = panel.behind
     val hasControls = shown is ReaderPanel.Controls
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     fun requester(tag: String) = requesters.getOrPut(tag) { FocusRequester() }
@@ -288,6 +304,14 @@ fun ReaderPanels(
           }
         }
       }
+    }
+
+    val isViews = panel is ReaderPanel.PageViews
+    Panel(
+      isViews, fadeIn(tween(ENTER_MS)), fadeOut(tween(EXIT_MS)),
+      Modifier.align(Alignment.TopEnd).padding(top = ListOffset, end = ViewListEnd)
+    ) {
+      FixedTextSize { PageViewList(pageView, isViews, onChooseView) }
     }
 
     // two of them, so that one slides out as the other slides in when the verse is on the other page

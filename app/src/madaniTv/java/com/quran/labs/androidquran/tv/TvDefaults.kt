@@ -43,8 +43,13 @@ class TvDefaults : Initializer<Unit> {
       default(Constants.PREF_PREFER_STREAMING, true)
       default(Constants.PREF_APP_THEME, Constants.THEME_DARK)
       default(Constants.PREF_PAGE_APPEARANCE, PageThemeConstants.PAGE_APPEARANCE_LIGHT)
-      // the names and numbers around the page are too small for a TV, and the top bar has them
+      // the names and numbers around two pages are too small for a TV, and the top bar has them
       default(Constants.PREF_OVERLAY_PAGE_INFO, false)
+      if (!prefs.contains(PageView.PREF_WHOLE_PAGE)) {
+        putBoolean(PageView.PREF_WHOLE_PAGE, false)
+        // one page used to be smaller, without its names
+        if (!prefs.getBoolean(Constants.PREF_DUAL_PAGE_ENABLED, true)) putBoolean(Constants.PREF_OVERLAY_PAGE_INFO, true)
+      }
       default(Constants.PREF_TRANSLATION_TEXT_SIZE, TRANSLATION_TEXT_SIZE)
       default(PREF_LEFT_IS_NEXT, true)
     }

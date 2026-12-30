@@ -28,6 +28,8 @@ object TvSettings {
     when (fragment) {
       is QuranSettingsFragment -> {
         phoneSettings.forEach { fragment.findPreference<Preference>(it)?.isVisible = false }
+        // the reader's own button has more to choose from
+        fragment.findPreference<Preference>(fragment.getString(R.string.prefs_category_dual_screen_key))?.isVisible = false
         // sends and opens backup files, which needs apps that a TV doesn't have
         fragment.findPreference<Preference>(fragment.getString(R.string.prefs_advanced_path))?.isVisible = false
         addDirection(fragment)

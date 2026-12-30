@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.preference.PreferenceManager
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.quran.data.model.SuraAyah
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
@@ -609,7 +610,9 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     texts.forEach { node ->
       val layouts = mutableListOf<TextLayoutResult>()
       node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-      layouts.forEach { assertThat(it.isLineEllipsized(it.lineCount - 1)).isFalse() }
+      layouts.forEach {
+        assertWithMessage("${it.layoutInput.text} is cut off").that(it.isLineEllipsized(it.lineCount - 1)).isFalse()
+      }
     }
     // the list of options is over the verse
     val isInFront = { node: SemanticsNode ->

@@ -12,12 +12,13 @@ object TvIcons {
   val List by lazy {
     icon("List", "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z")
   }
-  val LargePage by lazy {
-    icon(
-      "LargePage",
-      "M3 5v4h2V5h4V3H5c-1.1 0-2 .9-2 2zm2 10H3v4c0 1.1.9 2 2 2h4v-2H5v-4z" +
-        "m14 4h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5c0-1.1-.9-2-2-2z"
-    )
+
+  /** The lines of a page that goes on below the screen. */
+  val FullWidth by lazy {
+    icon("FullWidth", "M2 4h20v17h-2V6H4v15H2zM6 9h12v2.5H6zM6 14h12v2.5H6z")
+  }
+  val WholePage by lazy {
+    icon("WholePage", "M5 2h14v20H5zM7 4v16h10V4zM8.5 6h7v1.6h-7zM8.5 9.4h7v1.6h-7zM8.5 12.8h7v1.6h-7zM8.5 16.2h7v1.6h-7z", isEvenOdd = true)
   }
 
   val Star by lazy {

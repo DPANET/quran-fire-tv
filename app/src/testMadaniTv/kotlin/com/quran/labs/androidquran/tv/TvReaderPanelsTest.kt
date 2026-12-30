@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -555,6 +556,88 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(reader.isTranslation).isFalse()
   }
 
+  // region Page views
+
+  @Test
+  fun `the page view is chosen from a list, and stays on the same page`() {
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    prefs.edit().putString(Constants.PREF_PAGE_TYPE, "madani").commit()
+    openControls()
+    listOf(PageView.WHOLE_PAGE, PageView.FULL_WIDTH, PageView.TWO_PAGES).fold(PageView.TWO_PAGES) { was, next ->
+      openViews()
+      // it opens on the one that's showing
+      assertFocused("view_${was.name}")
+      assertThat(VIEWS.filter { isSelected(it) }).containsExactly("view_${was.name}")
+      assertThat(VIEWS.map { bounds(it).top }).isInStrictOrder()
+      assertFits()
+      val steps = next.ordinal - was.ordinal
+      repeat(kotlin.math.abs(steps)) { press(if (steps > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
+      assertFocused("view_${next.name}")
+      press(KeyEvent.KEYCODE_DPAD_CENTER)
+      waitFor(500)
+      assertThat(PageView.from(prefs)).isEqualTo(next)
+      assertThat(prefs.getBoolean(Constants.PREF_OVERLAY_PAGE_INFO, true)).isEqualTo(next == PageView.FULL_WIDTH)
+      assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+      assertThat(reader.currentPage).isEqualTo(51)
+      assertThat(pageBounds().map { it.width() }.distinct()).containsExactly(pager.width)
+      compose.onAllNodesWithTag("page_names").assertCountEquals(if (next == PageView.WHOLE_PAGE) 1 else 0)
+      next
+    }
+  }
+
+  @Test
+  fun `back and waiting close the page views without a change`() {
+    openControls()
+    openViews()
+    repeat(3) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+    assertFocused(VIEWS.last())
+    listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT).forEach(::press)
+    assertFocused(VIEWS.last())
+    back()
+    waitFor(500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.Controls)
+    compose.onNodeWithTag("view_list").assertDoesNotExist()
+    assertFocused(TAG_VIEW)
+    openViews()
+    waitFor(TvReaderActivity.HIDE_CONTROLS_MS + 500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.None)
+    assertThat(PageView.from(PreferenceManager.getDefaultSharedPreferences(context))).isEqualTo(PageView.TWO_PAGES)
+  }
+
+  @Test
+  fun `a whole page has its names beside it, for every sura`() {
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    prefs.edit().putString(Constants.PREF_PAGE_TYPE, "madani").commit()
+    PageView.WHOLE_PAGE.save(prefs)
+    open(page = 1)
+    val names = (1..114).associateWith { reader.quranDisplayData.getSuraName(reader, it, false) }
+    val longest = names.entries.sortedByDescending { it.value.length }.take(3).map { it.key }
+    longest.forEach { sura ->
+      val page = reader.quranInfo.getPageNumberForSura(sura)
+      showPage(page)
+      waitFor(300)
+      assertThat(texts()).contains(reader.quranDisplayData.getSuraNameFromPage(reader, page, false))
+      assertThat(texts()).contains(number(page))
+      assertTextFits()
+      // the letters of the page are in the 310 dp in the middle
+      val density = reader.resources.displayMetrics.density
+      listOf("page_names", "page_number").map(::bounds).forEach {
+        assertThat(it.right <= 320 * density || it.left >= 640 * density).isTrue()
+        assertThat(it.left >= 48 * density && it.right <= 912 * density).isTrue()
+      }
+    }
+  }
+
+  private fun openViews() {
+    if (reader.panel != ReaderPanel.Controls) reopenControls()
+    val before = listOf("button_suras", "button_search", "button_bookmark", "button_translation")
+    while (!isFocused(TAG_VIEW)) press(if (before.any(::isFocused)) forward else backward)
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertThat(reader.panel).isEqualTo(ReaderPanel.PageViews)
+  }
+  // endregion
+
   // region Bookmarks and favorites
 
   @Test
@@ -891,7 +974,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   }
 
   @Test
-  fun `one large page moves over so that the tafsir doesn't cover it`() {
+  fun `one page moves over so that the tafsir doesn't cover it`() {
     PreferenceManager.getDefaultSharedPreferences(context).edit()
       .putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false)
       .putString(Constants.PREF_PAGE_TYPE, "madani").commit()
@@ -1044,7 +1127,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     // the page behind can be clicked with a mouse, but isn't one of the buttons
     val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
       .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true ||
-        it.tag?.startsWith("bookmark_") == true }
+        it.tag?.startsWith("bookmark_") == true || it.tag?.startsWith("view_") == true }
     if (reader.panel !is ReaderPanel.Tafsir) assertThat(buttons).isNotEmpty()
     val texts = textNodes()
     (buttons + texts).forEach {
@@ -1082,6 +1165,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
 
   private companion object {
     val SLOTS = listOf("bookmark_TEAL", "bookmark_RED", "bookmark_ORANGE")
+    val VIEWS = PageView.entries.map { "view_${it.name}" }
     val TOP_BAR = listOf(
       "button_suras", "button_search", "button_bookmark", "button_translation",
       "button_view", "button_page_color", "button_settings"

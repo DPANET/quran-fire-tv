@@ -14,7 +14,7 @@ import com.quran.labs.androidquran.ui.translation.TranslationViewRow
 import kotlin.math.min
 
 /**
- * Keeps count of how far one large page has moved within a verse that's longer than the screen, since
+ * Keeps count of how far a page at full width has moved within a verse that's longer than the screen, since
  * the remote has nothing else to scroll with.
  */
 class LongVerse {
