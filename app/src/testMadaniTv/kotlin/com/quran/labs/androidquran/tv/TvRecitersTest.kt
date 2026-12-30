@@ -39,9 +39,9 @@ class TvRecitersTest {
   private val added = qaris().filter { it.id > 1000 }
 
   @Test
-  fun `the original reciters stay, and twenty-five are added`() {
+  fun `the original reciters stay, and thirty-one are added`() {
     assertThat(qaris().map { it.id }).containsAtLeast(0, 1, 2)
-    assertThat(added).hasSize(25)
+    assertThat(added).hasSize(31)
     assertThat(added.all { it.isGapless && !it.hasGaplessAlternative }).isTrue()
   }
 

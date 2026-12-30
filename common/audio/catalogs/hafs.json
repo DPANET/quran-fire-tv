@@ -252,6 +252,60 @@
       "path": "mp3quran_ali_jaber",
       "hasGaplessAlternative": false,
       "db": "mp3quran_ali_jaber"
+    },
+    {
+      "id": 1026,
+      "nameResource": "qari_tv_bukhait",
+      "url": "https://cdn.mp3quran.net/audio/muhammad-bukhait/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_bukhait",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_bukhait"
+    },
+    {
+      "id": 1027,
+      "nameResource": "qari_tv_ghailan",
+      "url": "https://cdn.mp3quran.net/audio/abdulbadi-ghailan/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_ghailan",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_ghailan"
+    },
+    {
+      "id": 1028,
+      "nameResource": "qari_tv_abkar",
+      "url": "https://cdn.mp3quran.net/audio/idrees-abkar/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_abkar",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_abkar"
+    },
+    {
+      "id": 1029,
+      "nameResource": "qari_tv_abbad",
+      "url": "https://cdn.mp3quran.net/audio/fares-abbad/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_abbad",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_abbad"
+    },
+    {
+      "id": 1030,
+      "nameResource": "qari_tv_qatami",
+      "url": "https://cdn.mp3quran.net/audio/nasser-qatami/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_qatami",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_qatami"
+    },
+    {
+      "id": 1031,
+      "nameResource": "qari_tv_muhaisni",
+      "url": "https://cdn.mp3quran.net/audio/muhammad-muhaisni/r1/",
+      "opusUrl": null,
+      "path": "mp3quran_muhaisni",
+      "hasGaplessAlternative": false,
+      "db": "mp3quran_muhaisni"
     }
   ]
 }

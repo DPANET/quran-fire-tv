@@ -14,4 +14,10 @@
   <string name="qari_tv_ahmad_humaid">Ahmad bin Talib bin Humaid</string>
   <string name="qari_tv_raad_kurdi">Raad Al-Kurdi</string>
   <string name="qari_tv_ali_jaber">Ali Jaber</string>
+  <string name="qari_tv_bukhait">Muhammad Al-Bukhait</string>
+  <string name="qari_tv_ghailan">Abdulbadi Ghailan</string>
+  <string name="qari_tv_abkar">Idris Abkar</string>
+  <string name="qari_tv_abbad">Fares Abbad</string>
+  <string name="qari_tv_qatami">Nasser Al-Qatami</string>
+  <string name="qari_tv_muhaisni">Muhammad Al-Muhaisni</string>
 </resources>

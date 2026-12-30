@@ -20,7 +20,7 @@ A free Quran app for Amazon Fire TV and Google TV, made for the remote. No ads a
 ## Features
 
 - 📖 **Read** the Madani Mushaf, as two pages side by side or one large page
-- 🎧 **Listen** to 28 recitations, streamed or downloaded, with the ayah being recited highlighted
+- 🎧 **Listen** to 34 recitations, streamed or downloaded, with the ayah being recited highlighted
 - 📚 **Understand** with tafsir and translations beside the page
 - 🔍 **Find** any surah, juz', page or ayah, or search the text
 - 🔖 **Three bookmarks** for pages and ayahs, as many **favorite** ayahs as you like, and carry on from your last page
