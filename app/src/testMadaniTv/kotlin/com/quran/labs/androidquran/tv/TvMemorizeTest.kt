@@ -6,7 +6,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.preference.PreferenceManager
 import com.google.common.truth.Truth.assertThat
@@ -38,7 +39,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   // region Opening and leaving
 
   @Test
-  fun `the last button of the verse menu opens it, and the reciter reads the verse three times`() {
+  fun `the last button of the verse menu opens it, and the reciter reads the verse as often as chosen`() {
     open(page = 49)
     prepareReciter()
     press(DOWN)
@@ -52,6 +53,13 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertThat(memorize.isOpen).isTrue()
     assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
     assertThat(listOf(request.start, request.end)).containsExactly(verse, verse)
+    assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(1)))
+    verseEnds()
+    waitFor(500)
+    assertTurn(verse)
+    memorize.change(memorize.options.copy(times = 3))
+    press(OK)
+    serve()
     for (time in 1..3) {
       assertThat(memorize.isTurn).isFalse()
       assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(time), number(3)))
@@ -59,7 +67,8 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     }
     waitFor(500)
     assertTurn(verse)
-    assertFocused(TAG_MEMORIZE_NEXT)
+    // the buttons only come when they're asked for
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
     assertThat(playback).isNull()
   }
 
@@ -78,11 +87,14 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertThat(memorize.isOpen).isFalse()
     assertThat(playback).isNull()
     assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 284))
-    assertThat(reader.panel).isInstanceOf(ReaderPanel.VerseMenu::class.java)
-    // on their own turn the buttons stay, so back leaves at once
+    waitUntil { reader.panel is ReaderPanel.VerseMenu }
+    // the same on their own turn
     memorize.open(SuraAyah(2, 284))
     serve()
     finishListening()
+    showButtons()
+    back()
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
     back()
     assertThat(memorize.isOpen).isFalse()
   }
@@ -99,7 +111,8 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     serve()
     back()
     serve()
-    waitFor(1_000)
+    waitUntil { reader.panel is ReaderPanel.VerseMenu }
+    waitFor(500)
     assertFocused(TAG_MEMORIZE)
     back()
     press(DOWN)
@@ -164,6 +177,8 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
 
   @Test
   fun `left and right go through the verses as the pages turn, and stop at the ends of the sura`() {
+    // without the text it would say that it's getting it
+    installVerses(SuraAyah(2, 286) to "last", SuraAyah(3, 1) to "first")
     memorize(SuraAyah(2, 285))
     press(LEFT)
     serve()
@@ -198,7 +213,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     serve()
     assertThat(memorize.verse).isEqualTo(SuraAyah(2, 284))
     finishListening()
-    assertFocused(TAG_MEMORIZE_NEXT)
+    showButtons()
     BUTTONS.drop(1).forEach {
       press(LEFT)
       assertFocused(it)
@@ -308,12 +323,41 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   // region Their own turn
 
   @Test
-  fun `the buttons are in the same order in every language, and each one works`() {
+  fun `nothing appears by itself, and the arrows and select work without the buttons`() {
     memorize(SuraAyah(2, 284))
     finishListening()
     waitFor(60_000)
-    // nothing hides them
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
+    compose.onNodeWithTag("memorize_buttons").assertDoesNotExist()
+    press(OK)
+    serve()
+    assertThat(memorize.isTurn).isFalse()
+    assertThat(request.start).isEqualTo(SuraAyah(2, 284))
+    finishListening()
+    press(LEFT)
+    serve()
+    assertThat(request.start).isEqualTo(SuraAyah(2, 285))
+    finishListening()
+    press(RIGHT)
+    serve()
+    assertThat(request.start).isEqualTo(SuraAyah(2, 284))
+    finishListening()
+    // and the buttons go away again
+    showButtons()
+    waitFor(9_000)
     assertThat(memorize.panel).isEqualTo(MemorizePanel.BUTTONS)
+    waitFor(1_500)
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
+    press(DOWN)
+    press(DOWN)
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
+  }
+
+  @Test
+  fun `the buttons are in the same order in every language, and each one works`() {
+    memorize(SuraAyah(2, 284))
+    finishListening()
+    showButtons()
     BUTTONS.forEachIndexed { index, tag ->
       if (index > 0) press(RIGHT)
       assertFocused(tag)
@@ -323,12 +367,16 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     serve()
     assertThat(request.start).isEqualTo(SuraAyah(2, 283))
     finishListening()
-    press(RIGHT)
+    // they open on the button that was used last
+    showButtons(TAG_MEMORIZE_PREVIOUS)
+    repeat(3) { press(LEFT) }
     press(OK)
     serve()
     assertThat(memorize.verse).isEqualTo(SuraAyah(2, 283))
     assertThat(memorize.isTurn).isFalse()
     finishListening()
+    showButtons(TAG_MEMORIZE_AGAIN)
+    press(LEFT)
     press(OK)
     serve()
     assertThat(request.start).isEqualTo(SuraAyah(2, 284))
@@ -341,6 +389,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     memorize(SuraAyah(2, 284))
     waitUntil { textOf(TEXT)?.startsWith("first") == true }
     finishListening()
+    showButtons()
     press(RIGHT)
     press(RIGHT)
     press(OK)
@@ -358,14 +407,41 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     waitUntil { textOf(TEXT)?.startsWith("second") == true }
     finishListening()
     assertThat(textOf(TEXT)).isEqualTo(285.toVerseMark())
-    assertFocused(TAG_MEMORIZE_TEXT)
+    press(UP)
+    assertFocused(TAG_MEMORIZE_NEXT)
+    press(RIGHT)
+    press(RIGHT)
     assertThat(textOf("listening_button_name")).isEqualTo(reader.getString(R.string.tv_memorize_show_text))
+  }
+
+  @Test
+  fun `the last button is remembered in the next verse, on opening it again, and when the screen is made again`() {
+    memorize(SuraAyah(2, 283))
+    finishListening()
+    showButtons()
+    press(RIGHT)
+    press(RIGHT)
+    press(OK)
+    back()
+    press(LEFT)
+    serve()
+    showButtons(TAG_MEMORIZE_TEXT)
+    memorize.close()
+    serve()
+    waitFor(1_000)
+    memorize.open(SuraAyah(2, 285))
+    serve()
+    showButtons(TAG_MEMORIZE_TEXT)
+    controller.recreate()
+    settle()
+    showButtons(TAG_MEMORIZE_TEXT)
   }
 
   @Test
   fun `after the last verse of a sura it starts again`() {
     memorize(SuraAyah(114, 6))
     finishListening()
+    showButtons()
     assertThat(textOf("listening_button_name")).isEqualTo(reader.getString(R.string.tv_memorize_from_start))
     assertFits()
     press(OK)
@@ -380,6 +456,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   fun `every option changes, fits, and is remembered`() {
     memorize(SuraAyah(2, 284))
     finishListening()
+    showButtons()
     openOptions()
     val values = OPTIONS.map { (tag, count) ->
       assertFocused(tag)
@@ -406,9 +483,11 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     controller.close()
     memorize(SuraAyah(2, 284))
     assertThat(memorize.options).isEqualTo(
-      MemorizeOptions(MemorizeRange.LAST_TWO, times = 5, isTextHidden = true, isWhite = true, isSlow = true)
+      MemorizeOptions(MemorizeRange.LAST_TWO, times = 2, isTextHidden = true, isWhite = true, isSlow = true)
     )
     finishListening()
+    // the text is hidden, so they open on showing it
+    press(UP)
     press(RIGHT)
     openOptions(presses = 0)
     assertThat(OPTIONS.map { textOf("${it.first}_value") }).isEqualTo(values)
@@ -420,7 +499,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertThat(recitedVerses()).containsExactly(3, 4, 3, 4).inOrder()
     assertTurn(SuraAyah(2, 4))
     memorize.change(MemorizeOptions(MemorizeRange.FROM_START, times = 1))
-    press(OK)
+    press(LEFT)
     serve()
     assertThat(recitedVerses()).containsExactly(1, 2, 3, 4, 5).inOrder()
     assertTurn(SuraAyah(2, 5))
@@ -459,12 +538,12 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     press(OK)
     serve()
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
-    assertThat(request.rangeRepeatInfo).isEqualTo(2)
+    assertThat(request.rangeRepeatInfo).isEqualTo(0)
     press(KeyEvent.KEYCODE_MEDIA_NEXT)
     serve()
     assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
-    assertThat(request.rangeRepeatInfo).isEqualTo(4)
+    assertThat(request.rangeRepeatInfo).isEqualTo(1)
   }
   // endregion
 
@@ -497,8 +576,13 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   private fun assertTurn(verse: SuraAyah) {
     assertThat(memorize.isTurn).isTrue()
     assertThat(memorize.shown).isEqualTo(verse)
-    assertThat(memorize.panel).isEqualTo(MemorizePanel.BUTTONS)
     assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_turn))
+  }
+
+  private fun showButtons(focus: String = TAG_MEMORIZE_NEXT) {
+    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
+    press(UP)
+    assertFocused(focus)
   }
 
   private fun openOptions(presses: Int = 3) {
@@ -509,9 +593,13 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertThat(memorize.panel).isEqualTo(MemorizePanel.OPTIONS)
   }
 
-  private fun assertMessage(text: Int) =
-    // the pages behind it show it too
-    assertThat(compose.onAllNodes(hasText(reader.getString(text)), useUnmergedTree = true).fetchSemanticsNodes()).isNotEmpty()
+  /** The pages behind it show it too. */
+  private fun assertMessage(text: Int) {
+    waitFor(300)
+    val messages = compose.onAllNodesWithTag("reader_message", useUnmergedTree = true).fetchSemanticsNodes()
+      .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+    assertThat(messages).contains(reader.getString(text))
+  }
 
   /** No text is cut off, and none is over another. */
   private fun assertFits() {

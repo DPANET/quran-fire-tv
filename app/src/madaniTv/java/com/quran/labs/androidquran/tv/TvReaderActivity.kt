@@ -251,6 +251,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
     lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
     lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
+    val lastMemorizeButton = savedInstanceState?.getString(STATE_LAST_MEMORIZE_BUTTON)
 
     isListeningTranslated = prefs.getBoolean(PREF_LISTENING_TRANSLATION, false)
     listening = TvListening(lifecycleScope, player, { isDualPages }, ::isScreenReaderOn, ::onListeningChange)
@@ -259,6 +260,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       onEdge = { isFirst -> showMessage(getString(if (isFirst) R.string.tv_first_ayah else R.string.tv_last_ayah)) },
       onOpenChange = ::onMemorizeChange
     )
+    memorize.lastButton = lastMemorizeButton
 
     setUpViews()
     onBackPressedDispatcher.addCallback(this) { onBack() }
@@ -831,7 +833,13 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   /** In the order that they have on the screen. The one on the left points to the left. */
   private fun memorizeButtons(): List<ListeningButton> {
     fun large(tag: String, label: Int, icon: ImageVector, value: String? = null, onClick: () -> Unit) =
-      ListeningButton(button(tag, label, icon, onClick), value = value)
+      ListeningButton(
+        button(tag, label, icon) {
+          memorize.lastButton = tag
+          onClick()
+        },
+        value = value
+      )
     val times = memorize.options.times
     val buttons = listOf(
       if (memorize.isLastOfSura) {
@@ -1492,6 +1500,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     selectedVerse?.let { outState.putIntArray(STATE_VERSE, intArrayOf(it.sura, it.ayah)) }
     outState.putString(STATE_LAST_BUTTON, lastButton)
     outState.putString(STATE_LAST_VERSE_BUTTON, lastVerseButton)
+    outState.putString(STATE_LAST_MEMORIZE_BUTTON, memorize.lastButton)
     outState.putString(STATE_SESSION, recentPagePresenter.sessionId)
     super.onSaveInstanceState(outState)
   }
@@ -1540,6 +1549,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val STATE_LISTENING = "listening"
     private const val STATE_MEMORIZE = "memorize"
     private const val STATE_LAST_VERSE_BUTTON = "lastVerseButton"
+    private const val STATE_LAST_MEMORIZE_BUTTON = "lastMemorizeButton"
     private const val PREF_LISTENING_TRANSLATION = "tvListeningTranslation"
     private const val PREF_GUIDE_SHOWN = "tvGuideShown"
     private const val POSITIONS_DOWNLOAD_KEY = "TV_VERSE_POSITIONS"

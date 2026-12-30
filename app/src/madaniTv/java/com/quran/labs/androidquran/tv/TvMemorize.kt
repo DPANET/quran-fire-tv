@@ -22,7 +22,7 @@ enum class MemorizeRange { AYAH, LAST_TWO, FROM_START }
 /** What's chosen in the list of options, which stays that way. Without [times] the reciter goes on until stopped. */
 data class MemorizeOptions(
   val range: MemorizeRange = MemorizeRange.AYAH,
-  val times: Int = 3,
+  val times: Int = 1,
   val isTextHidden: Boolean = false,
   val isWhite: Boolean = false,
   val isSlow: Boolean = false
@@ -45,7 +45,7 @@ data class MemorizeOptions(
 
     fun from(prefs: SharedPreferences) = MemorizeOptions(
       MemorizeRange.entries.firstOrNull { it.name == prefs.getString(RANGE, null) } ?: MemorizeRange.AYAH,
-      prefs.getInt(COUNT, 3).takeIf { it in TIMES } ?: 3,
+      prefs.getInt(COUNT, 1).takeIf { it in TIMES } ?: 1,
       prefs.getBoolean(HIDDEN, false),
       prefs.getBoolean(WHITE, false),
       prefs.getBoolean(SPEED, false)
@@ -80,6 +80,9 @@ class TvMemorize(
     private set
   var firstFocus by mutableStateOf(TAG_MEMORIZE_NEXT)
     private set
+
+  /** The button that was used last, which the buttons open on. */
+  var lastButton: String? = null
 
   /** Changes when the focus has to move although the same buttons stay. */
   var focusRequests by mutableIntStateOf(0)
@@ -171,12 +174,12 @@ class TvMemorize(
   fun onBack() {
     when {
       panel == MemorizePanel.OPTIONS -> showButtons(TAG_MEMORIZE_OPTIONS)
-      panel == MemorizePanel.BUTTONS && !isTurn -> hideButtons()
+      panel == MemorizePanel.BUTTONS -> hideButtons()
       else -> close()
     }
   }
 
-  fun actionFor(keyCode: Int, isLeftNext: Boolean): ReaderAction? = memorizeActionFor(keyCode, panel, isTurn, isLeftNext)
+  fun actionFor(keyCode: Int, isLeftNext: Boolean): ReaderAction? = memorizeActionFor(keyCode, panel, isLeftNext)
 
   fun perform(action: ReaderAction) {
     when (action) {
@@ -232,7 +235,7 @@ class TvMemorize(
   /** Any press gives more time to use the buttons. */
   fun restartHideTimer() {
     hideJob?.cancel()
-    if (!isOpen || isTurn || panel != MemorizePanel.BUTTONS || !isPlaying || isScreenReaderOn()) return
+    if (!isOpen || panel != MemorizePanel.BUTTONS || !isPlaying && !isTurn || isScreenReaderOn()) return
     hideJob = scope.launch {
       delay(TvReaderActivity.HIDE_CONTROLS_MS)
       hideButtons()
@@ -281,7 +284,8 @@ class TvMemorize(
     isRevealed = false
     shown = verse
     if (player.isActive) player.stop()
-    showButtons()
+    // the buttons are for when they're asked for, but a screen reader needs something to be on
+    if (isScreenReaderOn() && panel == MemorizePanel.NONE) showButtons() else restartHideTimer()
   }
 
   private fun pauseOrResume() {
@@ -293,7 +297,7 @@ class TvMemorize(
     }
   }
 
-  private fun showButtons(focus: String = if (isCovered) TAG_MEMORIZE_TEXT else TAG_MEMORIZE_NEXT) {
+  private fun showButtons(focus: String = lastButton ?: if (isCovered) TAG_MEMORIZE_TEXT else TAG_MEMORIZE_NEXT) {
     firstFocus = focus
     panel = MemorizePanel.BUTTONS
     focusRequests++

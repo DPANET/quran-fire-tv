@@ -43,7 +43,7 @@ object TvIcons {
   val Timer by lazy {
     icon(
       "Timer",
-      "M9 1h6v2H9zm10.03 6.39l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.96 8.96 0 0 0 12 4a9 9 0 1 0 7.03 3.39z" +
+      "M9 1h6v2H9zM19.03 7.39l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.96 8.96 0 0 0 12 4a9 9 0 1 0 7.03 3.39z" +
         "M13 14h-2V8h2v6zm-1 6a7 7 0 1 1 0-14 7 7 0 0 1 0 14z",
       isEvenOdd = true
     )
@@ -71,7 +71,7 @@ object TvIcons {
   val SkipLeft by lazy {
     icon(
       "SkipLeft",
-      "M6 6h2v12H6zm3.5 6l8.5 6V6z"
+      "M6 6h2v12H6zM9.5 12l8.5 6V6z"
     )
   }
   val SkipRight by lazy {
@@ -112,6 +112,7 @@ object TvIcons {
     )
   }
 
+  // after closing a part, its next one has to start with an M: some TVs count an m from the wrong place
   private fun icon(name: String, path: String, isEvenOdd: Boolean = false): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
       .addPath(
