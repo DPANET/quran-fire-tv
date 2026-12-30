@@ -77,6 +77,53 @@ class AyahCutTest {
   }
 
   @Test
+  fun `a letter that touches the frame of the number before it is taken off it`() {
+    val page = page(
+      "....................",
+      "....###.............",
+      "...#...########.....",
+      "..#....#......#.....",
+      ".#.....#..##..#.....",
+      ".#.....#..##..#.....",
+      ".#.....#......#.....",
+      ".#.....#......#.....",
+      ".#.....########.....",
+      "....................",
+      ".##################.",
+      "...................."
+    )
+    val cut = cut(
+      page, word(InkOwner.BEFORE, 1, 6, 0, 16, 9), word(InkOwner.BEFORE, 1, 16, 0, 20, 9),
+      word(InkOwner.AYAH, 1, 0, 0, 3, 9), word(InkOwner.AYAH, 1, 3, 0, 6, 9),
+      word(InkOwner.HIDDEN, 2, 0, 10, 10, 12), word(InkOwner.HIDDEN, 2, 10, 10, 20, 12)
+    )
+    // the dot where they meet counts as the frame's, as its sides can differ by one
+    assertThat(cut?.ayah.drawn()).containsExactly("...##", "..#..", ".#...", "#....", "#....", "#....", "#....", "#....").inOrder()
+    assertThat(cut?.before.drawn()).containsExactly(
+      "#........", ".########", ".#......#", ".#..##..#", ".#..##..#", ".#......#", ".#......#", ".########"
+    ).inOrder()
+  }
+
+  @Test
+  fun `the first word of a verse is its own, also when the number before it has it in its place`() {
+    val page = page(
+      "....................",
+      ".#####.....#######..",
+      ".#...#.....#.....#..",
+      ".#...#.....#######..",
+      "....................",
+      ".#################..",
+      "...................."
+    )
+    val cut = cut(
+      page, word(InkOwner.AYAH, 1, 0, 0, 4, 4), word(InkOwner.AYAH, 1, 4, 0, 8, 4), word(InkOwner.BEFORE, 1, 1, 0, 19, 4),
+      word(InkOwner.BEFORE, 1, 19, 0, 20, 4), word(InkOwner.HIDDEN, 2, 0, 5, 10, 6), word(InkOwner.HIDDEN, 2, 10, 5, 20, 6)
+    )
+    assertThat(cut?.ayah.drawn()).containsExactly("#####", "#...#", "#...#").inOrder()
+    assertThat(cut?.before.drawn()).containsExactly("#######", "#.....#", "#######").inOrder()
+  }
+
+  @Test
   fun `only places of whole lines aren't enough for a page`() {
     val page = page("####", "....", "####")
     assertThat(cut(page, word(InkOwner.HIDDEN, 1, 0, 0, 4, 1), word(InkOwner.AYAH, 2, 0, 2, 4, 3))).isNull()

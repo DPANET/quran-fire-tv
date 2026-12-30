@@ -27,14 +27,24 @@ internal class AyahCut(val ayah: InkLayer?, val before: InkLayer?)
  * Returns null when it can't tell whose a piece is, since a verse mustn't be shown with a sign too
  * many or too few.
  */
-internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<InkPlace>): AyahCut? {
+internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<InkPlace>): AyahCut? =
+  cutAyah(pixels, width, height, places, emptyList()) ?: places.withoutNextWords().let { corrected ->
+    numbersBeside(corrected).takeIf { it.isNotEmpty() }?.let { cutAyah(pixels, width, height, corrected, it) }
+  }
+
+/** Letters that reach into one of [numbers] go with the verse after it, also when they touch its frame. */
+private fun cutAyah(
+  pixels: IntArray, width: Int, height: Int, places: List<InkPlace>, numbers: List<VerseNumber>
+): AyahCut? {
   // each owner's part of each line
   val strips = places.groupBy { it.owner to it.line }.values.toList()
   // with only the place of a whole line, the signs between two lines could be of either
   val isOneLine = places.distinctBy { it.line }.size == 1
   if (places.isEmpty() || !isOneLine && places.size < strips.size * 2) return null
   val lineHeight = places.maxOf { it.bottom - it.top }
-  val runs = findRuns(pixels, width, height)
+  val frames = numbers.takeIf { it.isNotEmpty() }?.let { BooleanArray(pixels.size) }
+  frames?.let { numbers.forEach { number -> number.markFrame(pixels, width, height, it) } }
+  val runs = findRuns(pixels, width, height, frames)
 
   val tops = strips.map { strip -> strip.minOf { it.top } }
   val bottoms = strips.map { strip -> strip.maxOf { it.bottom } }
@@ -64,6 +74,16 @@ internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<Ink
     return most.takeIf { inside[most][piece] > 0 && others.all { inside[it][piece] < inside[most][piece] * HARDLY } }
   }
 
+  // the strip of the verse whose letter this is, when it reaches into the number before it
+  fun afterNumber(piece: Int): Int? {
+    if (frames?.get(runs.row[piece] * width + runs.start[piece]) != false) return null
+    val number = numbers.find {
+      right[piece] > it.place.left && right[piece] < it.place.left + it.width * REACHES &&
+        top[piece] < it.place.bottom && bottom[piece] > it.place.top
+    } ?: return null
+    return strips.indexOfFirst { it.first().owner == number.next && it.first().line == number.place.line }
+  }
+
   // which strip each piece goes to: one of them, none, or a different one for each of its rows
   val strip = IntArray(runs.count) { NOWHERE }
   val unclear = mutableMapOf<Int, List<Int>>()
@@ -71,6 +91,10 @@ internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<Ink
     if (runs.rootOf(piece) != piece) continue
     // a frame, or a page that isn't see-through
     if (bottom[piece] - top[piece] > 3 * lineHeight) return null
+    afterNumber(piece)?.let {
+      strip[piece] = it
+      continue
+    }
     val x = (left[piece] + right[piece]) / 2f
     val y = (top[piece] + bottom[piece]) / 2f
     val candidates = strips.indices.filter { inside[it][piece] >= area[piece] * ALL }
@@ -160,6 +184,52 @@ internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<Ink
   return AyahCut(layerOf(InkOwner.AYAH), layerOf(InkOwner.BEFORE))
 }
 
+/** The number at the end of a verse, with the verse of [next] after it on the same line. */
+private class VerseNumber(val place: InkPlace, val next: InkOwner) {
+  val width = place.right - place.left
+
+  /**
+   * Marks what's drawn of its frame. Its two sides are alike, so what's only on the left is a letter
+   * of the next verse.
+   */
+  fun markFrame(pixels: IntArray, pictureWidth: Int, pictureHeight: Int, frames: BooleanArray) {
+    val rows = max(place.top.toInt(), 0) until min(place.bottom.toInt() + 1, pictureHeight)
+    val columns = max(place.left.toInt() - 2, 0) until min(place.right.toInt() + 2, pictureWidth)
+    fun hasInk(x: Int, y: Int) = y in rows && x in columns && pixels[y * pictureWidth + x] ushr 24 != 0
+    // the place isn't exact, so the middle is where most of the lower half is the same on both sides
+    val lower = (rows.first + rows.last) / 2..rows.last
+    val sides = columns.first + columns.last
+    val middle = (sides - 12..sides + 12).maxBy { both ->
+      lower.sumOf { y -> columns.count { x -> hasInk(x, y) && hasInk(both - x, y) } }
+    }
+    for (y in rows) for (x in columns) {
+      if (!hasInk(x, y)) continue
+      frames[y * pictureWidth + x] = 2 * x >= middle ||
+        (-1..1).any { dy -> (-1..1).any { dx -> hasInk(middle - x + dx, y + dy) } }
+    }
+  }
+}
+
+/** The place of the number before a few verses wrongly has their first word in it too. */
+private fun List<InkPlace>.withoutNextWords(): List<InkPlace> = map { place ->
+  val word = find {
+    it.line == place.line && it.owner != place.owner && it.left < place.left && it.right < place.right &&
+      it.right - place.left > (place.right - place.left) / 2
+  }
+  if (word == null) place else InkPlace(place.owner, place.line, word.right, place.top, place.right, place.bottom)
+}
+
+/** The numbers that have words of another verse after them, which can reach into theirs. */
+private fun numbersBeside(places: List<InkPlace>): List<VerseNumber> =
+  places.groupBy { it.line }.values.flatMap { line ->
+    line.groupBy { it.owner }.values.mapNotNull { own ->
+      val number = own.minBy { it.left }
+      val next = line.filter { it.owner != number.owner && it.right < number.left + (number.right - number.left) / 2 }
+        .maxByOrNull { it.right }
+      next?.let { VerseNumber(number, it.owner) }
+    }
+  }
+
 private const val NOWHERE = -1
 private const val SPLIT = -2
 
@@ -176,6 +246,9 @@ private const val CLEARLY = 1.5f
 
 /** How much of two words that touch can be in the places of both, as a part of a square of a line's height. */
 private const val SHARED = 0.0006f
+
+/** How far letters can reach into the number before them, as a part of its width. */
+private const val REACHES = 0.3f
 
 /** How far outside of the words a piece can still belong to them, as a part of a line's height. */
 private const val CLOSE = 0.2f
@@ -233,7 +306,8 @@ private class Runs(val row: IntArray, val start: IntArray, val end: IntArray, va
   }
 }
 
-private fun findRuns(pixels: IntArray, width: Int, height: Int): Runs {
+/** What's marked in [frames] isn't joined with the rest. */
+private fun findRuns(pixels: IntArray, width: Int, height: Int, frames: BooleanArray?): Runs {
   var row = IntArray(1024)
   var start = IntArray(1024)
   var end = IntArray(1024)
@@ -250,7 +324,8 @@ private fun findRuns(pixels: IntArray, width: Int, height: Int): Runs {
         continue
       }
       val first = x
-      while (x < width && pixels[y * width + x] ushr 24 != 0) x++
+      val isFrame = frames?.get(y * width + x)
+      while (x < width && pixels[y * width + x] ushr 24 != 0 && frames?.get(y * width + x) == isFrame) x++
       if (count == row.size) {
         row = row.copyOf(count * 2)
         start = start.copyOf(count * 2)
@@ -265,6 +340,10 @@ private fun findRuns(pixels: IntArray, width: Int, height: Int): Runs {
       while (above < from && end[above] < first) above++
       var touching = above
       while (touching < from && start[touching] <= x) {
+        if (frames != null && frames[(y - 1) * width + start[touching]] != isFrame) {
+          touching++
+          continue
+        }
         var a = touching
         while (parent[a] != a) a = parent[a]
         var b = count
