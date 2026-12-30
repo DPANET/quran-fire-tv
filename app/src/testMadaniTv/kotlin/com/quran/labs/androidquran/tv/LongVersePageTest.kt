@@ -108,14 +108,13 @@ class LongVersePageTest : TvRecitationTestBase() {
   }
 
   @Test
-  fun `the button goes through both dark looks, which make the selected verse brighter`() {
+  fun `the button switches to dark and back, and there the selected verse is brighter`() {
     openPage()
     val line = AyahBounds(1, 1, RectF(50f, topOf(1) - 20f, 950f, topOf(1) + 80f))
     image().setAyahData(AyahCoordinates(49, mapOf("2:283" to listOf(line)), null))
     image().highlightAyah(2, 283, -1, HighlightTypes.SELECTION)
     val seen = PageLook.entries.map { look ->
-      val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-      assertThat(PageLook.from(prefs, reader.quranSettings.isNightMode)).isEqualTo(look)
+      assertThat(PageLook.from(reader.quranSettings.isNightMode)).isEqualTo(look)
       val screen = takePicture(look.name)
       val (top, bottom) = placeOf(1)
       val (otherTop, otherBottom) = placeOf(6)
@@ -126,7 +125,7 @@ class LongVersePageTest : TvRecitationTestBase() {
       settle()
       colors
     }
-    assertThat(PageLook.from(PreferenceManager.getDefaultSharedPreferences(context), reader.quranSettings.isNightMode)).isEqualTo(PageLook.LIGHT)
+    assertThat(PageLook.from(reader.quranSettings.isNightMode)).isEqualTo(PageLook.LIGHT)
     for ((look, colors) in PageLook.entries.zip(seen).drop(1)) {
       val (selected, text, background) = colors
       assertWithMessage(look.name).that(Color.luminance(selected)).isGreaterThan(Color.luminance(text))

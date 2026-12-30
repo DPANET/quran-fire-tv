@@ -43,11 +43,7 @@ class TvDefaults : Initializer<Unit> {
       default(Constants.PREF_PREFER_STREAMING, true)
       default(Constants.PREF_APP_THEME, Constants.THEME_DARK)
       default(Constants.PREF_PAGE_APPEARANCE, PageThemeConstants.PAGE_APPEARANCE_LIGHT)
-      if (!prefs.contains(PageLook.PREF_NIGHT_DIM)) {
-        putBoolean(PageLook.PREF_NIGHT_DIM, false)
-        putInt(Constants.PREF_NIGHT_MODE_TEXT_BRIGHTNESS, PageLook.DRAWN_TEXT)
-        putInt(Constants.PREF_NIGHT_MODE_BACKGROUND_BRIGHTNESS, 0)
-      }
+      default(Constants.PREF_NIGHT_MODE_TEXT_BRIGHTNESS, PageLook.DRAWN_TEXT)
       // the names and numbers around two pages are too small for a TV, and the top bar has them
       default(Constants.PREF_OVERLAY_PAGE_INFO, false)
       if (!prefs.contains(PageView.PREF_WHOLE_PAGE)) {

@@ -28,6 +28,7 @@ import androidx.core.content.getSystemService
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
 import androidx.core.view.descendants
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -270,7 +271,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     (pagerActivityComponent as TvReaderComponent).inject(this)
 
     isLeftNext = prefs.getBoolean(TvDefaults.PREF_LEFT_IS_NEXT, true)
-    look = PageLook.from(prefs, quranSettings.isNightMode)
+    look = PageLook.from(quranSettings.isNightMode)
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
     lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
     lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
@@ -1397,10 +1398,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       button(TAG_VIEW, R.string.tv_page_view, pageView.icon) { openPanel(ReaderPanel.PageViews) },
       PanelButton(
         "button_page_color",
-        getString(look.next.label),
+        getString(look.other.label),
         PanelIcon.Resource(R.drawable.ic_page_theme)
       ) {
-        look = look.next
+        look = look.other
         look.save(prefs)
         updateBackground()
         refreshPages()
@@ -1544,6 +1545,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun updateBackground() {
     look.applyTo(viewPager)
+    // the line at their side belongs to the look, and stays as it was until they are drawn again
+    viewPager.children.forEach { it.invalidate() }
     root.setBackgroundColor(
       when {
         look.isDark -> look.background
@@ -1611,7 +1614,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   override fun onResume() {
     super.onResume()
-    look = PageLook.from(prefs, quranSettings.isNightMode)
+    look = PageLook.from(quranSettings.isNightMode)
     updateBackground()
     refreshPages()
     recentPagePresenter.bind(pages.filterNotNull())

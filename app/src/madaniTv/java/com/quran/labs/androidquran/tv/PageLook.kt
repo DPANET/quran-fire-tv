@@ -16,20 +16,17 @@ import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.data.Constants
 import com.quran.mobile.feature.pagetheme.PageThemeConstants
 
-/** The colours of the pages, in the order that the button goes through them. */
+/** The colours of the pages. */
 enum class PageLook(
   @StringRes val label: Int, @ColorInt val background: Int, @ColorInt private val text: Int, @ColorInt val names: Int
 ) {
   LIGHT(R.string.tv_page_light, Color.WHITE, Color.BLACK, 0xFF55636C.toInt()),
 
   /** White on black is tiring to read from a bright screen, so both are toned down. */
-  SOFT_DARK(R.string.tv_page_soft_dark, 0xFF101314.toInt(), 0xFFE6E1D8.toInt(), 0xFF9AA4AB.toInt()),
+  DARK(R.string.tv_page_dark, 0xFF101314.toInt(), 0xFFE6E1D8.toInt(), 0xFF9AA4AB.toInt());
 
-  /** For a room without any other light. */
-  NIGHT_DIM(R.string.tv_page_night_dim, Color.BLACK, 0xFFABA79F.toInt(), 0xFF6F767B.toInt());
-
-  val isDark get() = this != LIGHT
-  val next get() = entries[(ordinal + 1) % entries.size]
+  val isDark get() = this == DARK
+  val other get() = if (isDark) LIGHT else DARK
 
   /** Turns the gray on black that the pages are drawn in at night into the colours of this look. */
   fun applyTo(pages: View) {
@@ -47,20 +44,13 @@ enum class PageLook(
       Constants.PREF_PAGE_APPEARANCE,
       if (isDark) PageThemeConstants.PAGE_APPEARANCE_DARK else PageThemeConstants.PAGE_APPEARANCE_LIGHT
     )
-    if (isDark) putBoolean(PREF_NIGHT_DIM, this@PageLook == NIGHT_DIM)
   }
 
   companion object {
-    const val PREF_NIGHT_DIM = "tvNightDim"
-
     /** How bright the pages draw their text at night, which leaves room for a brighter verse. */
     const val DRAWN_TEXT = 180
 
-    fun from(prefs: SharedPreferences, isNight: Boolean) = when {
-      !isNight -> LIGHT
-      prefs.getBoolean(PREF_NIGHT_DIM, false) -> NIGHT_DIM
-      else -> SOFT_DARK
-    }
+    fun from(isNight: Boolean) = if (isNight) DARK else LIGHT
   }
 }
 
