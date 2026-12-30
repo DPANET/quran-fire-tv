@@ -201,6 +201,52 @@ abstract class TvScreensTest {
     assertFocusShows()
   }
 
+  @Test
+  fun `the juz' tab is on the quarter that was read, and stays usable`() {
+    openLists()
+    val info = quranInfo()
+    val pager = activity.findViewById<ViewPager>(R.id.index_pager)
+    val towardsJuz = if (pager.currentItem == 0) RIGHT else LEFT
+    val suras = pager.currentItem
+    listOf(true, false).forEach { isDual ->
+      prefs.edit().putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, isDual).commit()
+      ((1..604).shuffled().take(6) + listOf(604, 1)).forEach { page ->
+        // straight back to it
+        val wasOn = if (pager.currentItem == suras) null else focusedQuarter()
+        val shown = read(page)
+        val bounds = info.getPageBounds(shown)
+        val last = info.getPageBounds(if (isDual) shown + 1 else shown)
+        val quarters = (0 until 240).map(info::getQuarterByIndex)
+        val first = quarters.indexOfLast { it <= SuraAyah(bounds[0], bounds[1]) }
+        val named = quarters.indexOfFirst { it >= SuraAyah(bounds[0], bounds[1]) && it <= SuraAyah(bounds[2], bounds[3]) }
+        val good = first..quarters.indexOfLast { it <= SuraAyah(last[2], last[3]) }
+        val expected = wasOn?.takeIf { it in good } ?: named.takeIf { it != -1 } ?: first
+        // and from the suras, the first time after reading
+        if (pager.currentItem == suras) press(towardsJuz)
+        assertWithMessage("page $page").that(focusedQuarter()).isEqualTo(expected)
+        assertFocusShows()
+      }
+      press(UP)
+      press(if (towardsJuz == RIGHT) LEFT else RIGHT)
+      assertThat(pager.currentItem).isEqualTo(suras)
+      press(DOWN)
+    }
+    // along the tabs, the focus stays on them
+    read(200)
+    press(UP)
+    while (!focused().isInside(R.id.indicator)) press(UP)
+    press(towardsJuz)
+    assertThat(focused().isInside(R.id.indicator)).isTrue()
+  }
+
+  private fun focusedQuarter(): Int {
+    val list = focused().parent as RecyclerView
+    assertThat(list.adapter!!.itemCount).isEqualTo(270)
+    val row = list.getChildAdapterPosition(focused())
+    assertThat(row % 9).isNotEqualTo(0)
+    return row / 9 * 8 + row % 9 - 1
+  }
+
   /** Opens the reader over the lists and leaves it, and gives the first page that it showed. */
   private fun read(page: Int, action: (TvReaderActivity) -> Unit = {}): Int {
     controller!!.pause()

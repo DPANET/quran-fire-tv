@@ -1236,13 +1236,12 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
-  /** The sura of the verse that's selected or recited, or else of the page. */
-  internal fun suraPlace(): SuraPlace {
+  /** Goes by the verse that's selected or recited, or else by the page. */
+  internal fun place(): ReaderPlace {
     val shown = firstVerseShown()..lastVerseShown()
     val verse = listOfNotNull(selectedVerse, player.currentVerse).firstOrNull { it in shown }
-    val sura = verse?.sura ?: quranInfo.getSuraNumberFromPage(page)
-    val others = if (verse == null) shown.start.sura..shown.endInclusive.sura else sura..sura
-    return SuraPlace(sura, others, isListAskedFor)
+    val bounds = quranInfo.getPageBounds(page)
+    return quranInfo.readerPlace(verse, firstVerseShown()..SuraAyah(bounds[2], bounds[3]), shown, isListAskedFor)
   }
 
   private fun firstVerseShown(): SuraAyah = firstVerseOf(page)
