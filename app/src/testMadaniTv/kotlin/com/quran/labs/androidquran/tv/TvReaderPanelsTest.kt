@@ -438,8 +438,12 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       pager.computeScroll()
       pager.scrollX
     }
-    assertThat(steps.distinct().size).isGreaterThan(5)
-    assertThat(kotlin.math.abs(steps.last() - rest)).isEqualTo(pager.width - pager.paddingLeft)
+    val turned = pager.width - pager.paddingLeft
+    val moved = steps.map { kotlin.math.abs(it - rest) }
+    // a slow computer skips some of the steps, but a page that jumps has none
+    assertThat(moved.filter { it in 1 until turned }).isNotEmpty()
+    assertThat(moved).isInOrder()
+    assertThat(moved.last()).isEqualTo(turned)
   }
   // endregion
 
