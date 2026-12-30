@@ -26,6 +26,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /** Opens the reader on a TV screen, and presses the buttons of its remote. */
@@ -38,8 +44,11 @@ abstract class TvReaderTestBase {
   protected lateinit var controller: ActivityController<TvReaderActivity>
   protected val reader: TvReaderActivity get() = controller.get()
 
+  private val network = ProxySelector.getDefault()
+
   @Before
   fun setUp() {
+    ProxySelector.setDefault(NoNetwork)
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     prefs.edit().clear().commit()
     TvDefaults.apply(prefs)
@@ -49,6 +58,7 @@ abstract class TvReaderTestBase {
   fun tearDown() {
     if (::controller.isInitialized) controller.close()
     QuranSettings.setInstance(null)
+    ProxySelector.setDefault(network)
   }
 
   protected fun open(page: Int) {
@@ -137,5 +147,13 @@ abstract class TvReaderTestBase {
   protected fun settle() {
     shadowOf(Looper.getMainLooper()).idle()
     compose.waitForIdle()
+  }
+
+  /** The real pages would replace the ones of the tests, whenever they happen to arrive. */
+  private object NoNetwork : ProxySelector() {
+    private val nowhere = listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("nowhere.invalid", 9)))
+
+    override fun select(uri: URI) = nowhere
+    override fun connectFailed(uri: URI, address: SocketAddress, reason: IOException) = Unit
   }
 }
