@@ -10,9 +10,8 @@ fun List<QariItem>.sortedByName(locale: Locale): List<QariItem> {
   return sortedWith { a, b -> collator.compare(a.name, b.name) }
 }
 
-/** Every reciter once more in the second group, where the recitation waits after each ayah. */
-class ReciterGroup(val hasPauses: Boolean, val reciters: List<QariItem>)
+/** Those of the gapped group have a file for each ayah, and can be in the other one too with a file for each sura. */
+class ReciterGroup(val isGapped: Boolean, val reciters: List<QariItem>)
 
-/** Those with a file for each ayah can only be in the group that has pauses. */
 fun List<QariItem>.grouped(): List<ReciterGroup> =
-  listOf(ReciterGroup(false, filter { it.isGapless }), ReciterGroup(true, this))
+  partition { it.isGapless }.let { (gapless, gapped) -> listOf(ReciterGroup(false, gapless), ReciterGroup(true, gapped)) }

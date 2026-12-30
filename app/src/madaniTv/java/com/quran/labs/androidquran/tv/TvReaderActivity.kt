@@ -59,6 +59,7 @@ import com.quran.labs.androidquran.SearchActivity
 import com.quran.labs.androidquran.common.audio.model.QariItem
 import com.quran.labs.androidquran.common.ui.core.ReadingBookmarkSlots
 import com.quran.labs.androidquran.common.audio.repository.CurrentQariManager
+import com.quran.labs.androidquran.common.audio.util.QariUtil
 import com.quran.labs.androidquran.common.ui.core.QuranIcons
 import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.data.QuranDataProvider
@@ -69,7 +70,6 @@ import com.quran.labs.androidquran.feature.reading.presenter.RecentPagePresenter
 import com.quran.labs.androidquran.model.translation.TranslationVerseLoader
 import com.quran.labs.androidquran.presenter.translation.InlineTranslationPresenterFactory
 import com.quran.labs.androidquran.presenter.translationlist.TranslationListPresenter
-import com.quran.labs.androidquran.service.AyahPause
 import com.quran.labs.androidquran.service.QuranDownloadService
 import com.quran.labs.androidquran.service.util.ServiceIntentHelper
 import com.quran.labs.androidquran.ui.ReadingHost
@@ -82,7 +82,6 @@ import com.quran.labs.androidquran.ui.helpers.QuranPageAdapter
 import com.quran.labs.androidquran.ui.translation.TranslationPlace
 import com.quran.labs.androidquran.ui.translation.TranslationAdapter
 import com.quran.labs.androidquran.ui.util.TypefaceManager
-import com.quran.labs.androidquran.util.AudioUtils
 import com.quran.labs.androidquran.util.QuranFileUtils
 import com.quran.labs.androidquran.util.QuranScreenInfo
 import com.quran.labs.androidquran.util.QuranSettings
@@ -140,7 +139,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   @Inject lateinit var translationListPresenter: TranslationListPresenter
   @Inject lateinit var tafsirPresenterFactory: InlineTranslationPresenterFactory
   @Inject lateinit var pageModel: PageModel
-  @Inject lateinit var audioUtils: AudioUtils
+  @Inject lateinit var qariUtil: QariUtil
   @Inject lateinit var qariManager: CurrentQariManager
   @Inject lateinit var player: TvPlayer
   @Inject lateinit var arabicText: UthmaniAyahTextSource
@@ -176,7 +175,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var message by mutableStateOf<String?>(null)
   private var reciter by mutableStateOf("")
   private var reciterId by mutableIntStateOf(-1)
-  private var hasPauses by mutableStateOf(false)
   private var reciters by mutableStateOf<List<QariItem>>(emptyList())
   private var playerState by mutableStateOf<PlayerState>(PlayerState.Stopped)
   private var firstFocus by mutableStateOf(TAG_SURAS)
@@ -276,7 +274,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
     val lastMemorizeButton = savedInstanceState?.getString(STATE_LAST_MEMORIZE_BUTTON)
 
-    hasPauses = prefs.getBoolean(AyahPause.PREF, false)
     isListeningTranslated = prefs.getBoolean(PREF_LISTENING_TRANSLATION, false)
     listening = TvListening(lifecycleScope, player, { isDualPages }, ::isScreenReaderOn, ::onListeningChange)
     memorize = TvMemorize(
@@ -379,7 +376,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           reciter = reciter,
           reciters = reciters,
           reciterId = reciterId,
-          hasPauses = hasPauses,
           tafsir = tafsir,
           tafsirScrolls = tafsirScrolls,
           actions = playerActions,
@@ -646,16 +642,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (reciters.isNotEmpty()) return
     lifecycleScope.launch {
       reciters = withContext(Dispatchers.IO) {
-        audioUtils.getQariList(this@TvReaderActivity).sortedByName(resources.configuration.locales[0])
+        // the phone's own list leaves out the gapped ones that can be had without gaps
+        qariUtil.getQariList(this@TvReaderActivity).sortedByName(resources.configuration.locales[0])
       }
     }
   }
 
-  private fun chooseReciter(chosen: QariItem, hasPauses: Boolean) {
+  private fun chooseReciter(chosen: QariItem) {
     val isChange = chosen.id != reciterId
-    this.hasPauses = hasPauses
-    // the recitation that's on takes it from here too
-    prefs.edit { putBoolean(AyahPause.PREF, hasPauses) }
     qariManager.setCurrentQari(chosen.id)
     openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
     // carries on from the same verse with the new voice

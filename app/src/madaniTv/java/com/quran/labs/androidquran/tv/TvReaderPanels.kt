@@ -170,7 +170,7 @@ class PlayerActions(
   val changeRepeat: () -> Unit = {},
   val changeSpeed: () -> Unit = {},
   val showReciters: () -> Unit = {},
-  val chooseReciter: (QariItem, hasPauses: Boolean) -> Unit = { _, _ -> },
+  val chooseReciter: (QariItem) -> Unit = {},
   val listen: () -> Unit = {}
 )
 
@@ -241,7 +241,6 @@ fun ReaderPanels(
   reciter: String,
   reciters: List<QariItem>,
   reciterId: Int,
-  hasPauses: Boolean,
   tafsir: InlineTranslationState?,
   tafsirScrolls: Flow<Int>,
   actions: PlayerActions,
@@ -344,7 +343,7 @@ fun ReaderPanels(
         fadeOut(tween(EXIT_MS)),
       Modifier.align(Alignment.CenterStart)
     ) {
-      ReciterList(reciters, reciterId, hasPauses, isReciters, actions.chooseReciter)
+      ReciterList(reciters, reciterId, isReciters, actions.chooseReciter)
     }
 
     Message(message, if (hasControls || (shown is ReaderPanel.VerseMenu && !shown.isAtTop)) 92.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
@@ -710,18 +709,14 @@ private fun PlayerButton(
 private fun ReciterList(
   reciters: List<QariItem>,
   selectedId: Int,
-  hasPauses: Boolean,
   isOpen: Boolean,
-  onChoose: (QariItem, hasPauses: Boolean) -> Unit
+  onChoose: (QariItem) -> Unit
 ) {
   val groups = remember(reciters) { reciters.grouped() }
-  fun isSelected(group: ReciterGroup, reciter: QariItem) =
-    reciter.id == selectedId && group.hasPauses == (hasPauses || !reciter.isGapless)
-
   // what's before each group, which has its name above it
   val starts = groups.runningFold(0) { row, group -> row + 1 + group.reciters.size }
   val selectedRow = groups.withIndex().firstNotNullOfOrNull { (index, group) ->
-    group.reciters.indexOfFirst { isSelected(group, it) }.takeIf { it >= 0 }?.let { starts[index] + 1 + it }
+    group.reciters.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 }?.let { starts[index] + 1 + it }
   } ?: 1
   val listState = rememberLazyListState()
   val scope = rememberCoroutineScope()
@@ -742,22 +737,22 @@ private fun ReciterList(
     LazyColumn(state = listState, modifier = Modifier.focusGroup()) {
       groups.forEachIndexed { groupIndex, group ->
         val start = starts[groupIndex]
-        item(key = "group_${group.hasPauses}") {
+        item(key = "group_${group.isGapped}") {
           Label(
-            stringResource(if (group.hasPauses) QariListR.string.qarilist_gapped else QariListR.string.qarilist_gapless),
+            stringResource(if (group.isGapped) QariListR.string.qarilist_gapped else QariListR.string.qarilist_gapless),
             14.5, SecondaryTextColor, FontWeight.Medium,
             Modifier
               .padding(start = 12.dp, top = if (groupIndex == 0) 0.dp else 14.dp, bottom = 6.dp)
               .semantics { heading() }
-              .testTag(if (group.hasPauses) "reciters_gapped" else "reciters_gapless")
+              .testTag(if (group.isGapped) "reciters_gapped" else "reciters_gapless")
           )
         }
-        itemsIndexed(group.reciters, key = { _, reciter -> "${group.hasPauses} ${reciter.id}" }) { index, reciter ->
-          val isSelected = isSelected(group, reciter)
+        itemsIndexed(group.reciters, key = { _, reciter -> reciter.id }) { index, reciter ->
+          val isSelected = reciter.id == selectedId
           FocusButton(
-            tag = (if (group.hasPauses) "gapped_" else "reciter_") + reciter.id,
+            tag = (if (group.isGapped) "gapped_" else "reciter_") + reciter.id,
             isOpen = isOpen,
-            onClick = { onChoose(reciter, group.hasPauses) },
+            onClick = { onChoose(reciter) },
             shape = ButtonShape,
             modifier = Modifier
               .fillMaxWidth()

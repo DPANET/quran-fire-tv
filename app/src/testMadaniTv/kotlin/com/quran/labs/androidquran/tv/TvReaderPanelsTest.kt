@@ -38,7 +38,6 @@ import com.quran.data.model.bookmark.EmptyReadingBookmark
 import com.quran.data.model.bookmark.PageReadingBookmark
 import com.quran.data.model.bookmark.ReadingBookmarkTarget
 import com.quran.data.model.bookmark.ReadingBookmarkType
-import com.quran.labs.androidquran.service.AyahPause
 import com.quran.labs.androidquran.util.QuranUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -552,9 +551,10 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   fun `the reciters are in two groups, and the chosen one is remembered`() {
     open(page = 51)
     openReciters()
+    // Minshawi, whose files for each ayah have a number of their own
     val id = reader.qariManager.currentQari().id
-    val all = reader.qariManager.currentQari().let { QariItem.fromQari(reader, it) }
-    assertThat(all.isGapless).isTrue()
+    assertThat(id).isEqualTo(0)
+    val gapped = 2100
     assertThat(selectedReciters()).containsExactly("reciter_$id")
     // the name of the group is there with its first reciter
     pressUntil(KeyEvent.KEYCODE_DPAD_UP) { isShown("reciters_gapless") && focusedTag()?.startsWith("reciter_") == true && isFirstReciter() }
@@ -563,25 +563,22 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag()?.startsWith("gapped_") == true }
     assertThat(isShown("reciters_gapped")).isTrue()
     assertFits()
-    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag() == "gapped_$id" }
+    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag() == "gapped_$gapped" }
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitFor(500)
-    assertThat(reader.qariManager.currentQari().id).isEqualTo(id)
-    assertThat(prefs().getBoolean(AyahPause.PREF, false)).isTrue()
+    assertThat(reader.qariManager.currentQari().id).isEqualTo(gapped)
     assertFocused(TAG_RECITER)
 
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitForReciters()
-    assertFocused("gapped_$id")
-    assertThat(selectedReciters()).containsExactly("gapped_$id")
+    assertFocused("gapped_$gapped")
+    assertThat(selectedReciters()).containsExactly("gapped_$gapped")
     assertFits()
     pressUntil(KeyEvent.KEYCODE_DPAD_UP) { focusedTag() == "reciter_$id" }
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitFor(500)
-    assertThat(prefs().getBoolean(AyahPause.PREF, true)).isFalse()
+    assertThat(reader.qariManager.currentQari().id).isEqualTo(id)
   }
-
-  private fun prefs() = PreferenceManager.getDefaultSharedPreferences(reader)
 
   private fun selectedReciters() = compose.onAllNodes(isSelected()).fetchSemanticsNodes().mapNotNull { it.tag }
     .filter { it.startsWith("reciter_") || it.startsWith("gapped_") }

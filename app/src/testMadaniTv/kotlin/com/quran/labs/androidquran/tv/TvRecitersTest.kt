@@ -36,7 +36,7 @@ class TvRecitersTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val context = ApplicationProvider.getApplicationContext<Context>()
-  private val added = qaris().filter { it.id > 1000 }
+  private val added = qaris().filter { it.id in 1001..1999 }
 
   @Test
   fun `the original reciters stay, and thirty-one are added`() {
@@ -47,7 +47,8 @@ class TvRecitersTest {
 
   @Test
   fun `no two reciters share a name, an address or a folder`() {
-    assertThat(names()).containsNoDuplicates()
+    assertThat(names(isGapless = true)).containsNoDuplicates()
+    assertThat(names(isGapless = false)).containsNoDuplicates()
     assertThat(names().filter { "(" in it }).isEmpty()
     assertThat(qaris().map { it.url }).containsNoDuplicates()
     assertThat(qaris().map { it.path }).containsNoDuplicates()
@@ -58,7 +59,8 @@ class TvRecitersTest {
   fun `every reciter has an Arabic name`() {
     names().forEach { assertThat(it).matches(Regex(".*\\p{InArabic}.*").toPattern()) }
     names().forEach { assertThat(it).doesNotContainMatch("[A-Za-z(]") }
-    assertThat(names()).containsNoDuplicates()
+    assertThat(names(isGapless = true)).containsNoDuplicates()
+    assertThat(names(isGapless = false)).containsNoDuplicates()
   }
 
   @Test
@@ -154,6 +156,9 @@ class TvRecitersTest {
     "$root/%03d.mp3", root.path, SuraAyah(112, 1), SuraAyah(112, 4), true, listOf("mp3")
   )
 
+  private fun names(isGapless: Boolean) =
+    qaris().filter { (it.db != null) == isGapless }.map { context.getString(it.nameResource) }
+
   private fun names() = qaris().map { context.getString(it.nameResource) }
 
   private fun audioUtils(): AudioUtils {
@@ -168,10 +173,14 @@ class TvRecitersTest {
   fun `both groups are in the order of the names, and only those with one file for a sura are gapless`() {
     val reciters = qaris().map { QariItem.fromQari(context, it) }.sortedByName(Locale.ENGLISH)
     val (gapless, gapped) = reciters.grouped()
-    assertThat(gapless.hasPauses).isFalse()
-    assertThat(gapped.hasPauses).isTrue()
+    assertThat(gapless.isGapped).isFalse()
+    assertThat(gapped.isGapped).isTrue()
     assertThat(gapless.reciters).hasSize(33)
-    assertThat(gapped.reciters).isEqualTo(reciters)
-    assertThat(gapless.reciters).isEqualTo(gapped.reciters.filter { it.isGapless })
+    assertThat(gapless.reciters).isEqualTo(reciters.filter { it.isGapless })
+    assertThat(gapped.reciters).isEqualTo(reciters.filterNot { it.isGapless })
+    assertThat(gapped.reciters).hasSize(21)
+    // all but one are also in the first group, with the same name
+    assertThat(gapped.reciters.map { it.name } - gapless.reciters.map { it.name }.toSet()).containsExactly("Abdullah Basfar")
+    gapped.reciters.forEach { assertThat(it.url).matches("https://(everyayah\\.com/data|mirrors\\.quranicaudio\\.com/everyayah)/[^/]+/") }
   }
 }

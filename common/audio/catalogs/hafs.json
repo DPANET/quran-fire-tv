@@ -306,6 +306,186 @@
       "path": "mp3quran_muhaisni",
       "hasGaplessAlternative": false,
       "db": "mp3quran_muhaisni"
+    },
+    {
+      "id": 2100,
+      "nameResource": "qari_minshawi_murattal_gapless",
+      "url": "https://everyayah.com/data/Minshawy_Murattal_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_minshawi",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2101,
+      "nameResource": "qari_husary_gapless",
+      "url": "https://everyayah.com/data/Husary_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_husary",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2001,
+      "nameResource": "qari_afasy_gapless",
+      "url": "https://everyayah.com/data/Alafasy_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_afasy",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2002,
+      "nameResource": "qari_sudais_gapless",
+      "url": "https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/",
+      "opusUrl": null,
+      "path": "everyayah_sudais",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2003,
+      "nameResource": "qari_shuraym_gapless",
+      "url": "https://everyayah.com/data/Saood_ash-Shuraym_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_shuraym",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2004,
+      "nameResource": "qari_abdulbaset_gapless",
+      "url": "https://everyayah.com/data/Abdul_Basit_Murattal_192kbps/",
+      "opusUrl": null,
+      "path": "everyayah_abdulbaset",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2005,
+      "nameResource": "qari_abdulbaset_mujawwad_gapless",
+      "url": "https://everyayah.com/data/Abdul_Basit_Mujawwad_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_abdulbaset_mujawwad",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2006,
+      "nameResource": "qari_muaiqly_gapless",
+      "url": "https://everyayah.com/data/MaherAlMuaiqly128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_muaiqly",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2007,
+      "nameResource": "qari_saad_al_ghamidi_gapless",
+      "url": "https://everyayah.com/data/Ghamadi_40kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ghamdi",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2008,
+      "nameResource": "qari_shatri_gapless",
+      "url": "https://everyayah.com/data/Abu_Bakr_Ash-Shaatree_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_shatri",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2009,
+      "nameResource": "qari_ajamy_gapless",
+      "url": "https://everyayah.com/data/ahmed_ibn_ali_al_ajamy_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ajamy",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2010,
+      "nameResource": "qari_hudhayfi_gapless",
+      "url": "https://everyayah.com/data/Hudhaify_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_hudhayfi",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2011,
+      "nameResource": "qari_yasser_dussary_gapless",
+      "url": "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_dussary",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2012,
+      "nameResource": "qari_ayyoub_gapless",
+      "url": "https://everyayah.com/data/Muhammad_Ayyoub_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ayyoub",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2013,
+      "nameResource": "qari_tv_juhany",
+      "url": "https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/",
+      "opusUrl": "https://cdn.mp3quran.net/audio/abdullah-juhani/r1/",
+      "path": "everyayah_juhany",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2016,
+      "nameResource": "qari_tv_budair",
+      "url": "https://everyayah.com/data/Salah_Al_Budair_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_budair",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2020,
+      "nameResource": "qari_tv_qasim",
+      "url": "https://everyayah.com/data/Muhsin_Al_Qasim_192kbps/",
+      "opusUrl": "https://cdn.mp3quran.net/audio/abdulmohsen-qasim/r1/",
+      "path": "everyayah_qasim",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2025,
+      "nameResource": "qari_tv_ali_jaber",
+      "url": "https://everyayah.com/data/Ali_Jaber_64kbps/",
+      "opusUrl": null,
+      "path": "everyayah_ali_jaber",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2029,
+      "nameResource": "qari_tv_abbad",
+      "url": "https://everyayah.com/data/Fares_Abbad_64kbps/",
+      "opusUrl": null,
+      "path": "everyayah_abbad",
+      "hasGaplessAlternative": true,
+      "db": null
+    },
+    {
+      "id": 2030,
+      "nameResource": "qari_tv_qatami",
+      "url": "https://everyayah.com/data/Nasser_Alqatami_128kbps/",
+      "opusUrl": null,
+      "path": "everyayah_qatami",
+      "hasGaplessAlternative": true,
+      "db": null
     }
   ]
 }
