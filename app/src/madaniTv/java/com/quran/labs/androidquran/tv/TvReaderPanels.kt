@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -72,6 +74,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -95,6 +98,7 @@ import com.quran.mobile.common.ui.core.R as CoreR
 import com.quran.mobile.feature.audiobar.R as AudioBarR
 import com.quran.mobile.feature.qarilist.R as QariListR
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /** A button whose name shows while it has the focus. [tag] is the fixed name that the remote tests look for. */
 data class PanelButton(
@@ -135,6 +139,13 @@ sealed interface ReaderPanel {
     val isAtLeft: Boolean = false
   ) : ReaderPanel
 
+  /**
+   * Where to memorize from, when it was left at another verse of the same sura. The menu of the verse stays
+   * behind it, and [isAtLeft] keeps it off the page of the verse.
+   */
+  data class MemorizePlaces(val title: String, val places: List<MemorizeStart>, val from: VerseMenu, val isAtLeft: Boolean) :
+    ReaderPanel
+
   /** The list of page views, below the bars that it was opened from. */
   data object PageViews : ReaderPanel
 
@@ -146,6 +157,7 @@ sealed interface ReaderPanel {
 internal val ReaderPanel.behind: ReaderPanel
   get() = when (this) {
     is ReaderPanel.Bookmarks -> from
+    is ReaderPanel.MemorizePlaces -> from
     is ReaderPanel.PageViews -> ReaderPanel.Controls
     else -> this
   }
@@ -158,7 +170,7 @@ class PlayerActions(
   val changeRepeat: () -> Unit = {},
   val changeSpeed: () -> Unit = {},
   val showReciters: () -> Unit = {},
-  val chooseReciter: (QariItem) -> Unit = {},
+  val chooseReciter: (QariItem, hasPauses: Boolean) -> Unit = { _, _ -> },
   val listen: () -> Unit = {}
 )
 
@@ -229,6 +241,7 @@ fun ReaderPanels(
   reciter: String,
   reciters: List<QariItem>,
   reciterId: Int,
+  hasPauses: Boolean,
   tafsir: InlineTranslationState?,
   tafsirScrolls: Flow<Int>,
   actions: PlayerActions,
@@ -289,21 +302,24 @@ fun ReaderPanels(
     ) {
       list?.let {
         // the two pages are the same in every language, and not turned around as the rest is
-        val isOverPage = it.from is ReaderPanel.VerseMenu
-        Box(if (isOverPage) Modifier.fillMaxWidth() else Modifier) {
-          Box(
-            if (isOverPage) {
-              Modifier.fillMaxWidth(0.5f)
-                .align(if (it.isAtLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
-            } else {
-              Modifier
-            },
-            contentAlignment = Alignment.Center
-          ) {
-            FixedTextSize { BookmarkList(it.title, bookmarks, it.startsAt, isList, onChooseBookmark) }
-          }
+        OverPage(it.isAtLeft.takeIf { _ -> it.from is ReaderPanel.VerseMenu }) {
+          BookmarkList(it.title, bookmarks, it.startsAt, isList, onChooseBookmark)
         }
       }
+    }
+
+    var places by remember { mutableStateOf<ReaderPanel.MemorizePlaces?>(null) }
+    if (panel is ReaderPanel.MemorizePlaces) places = panel
+    val isPlaces = panel is ReaderPanel.MemorizePlaces
+    Panel(
+      isPlaces, fadeIn(tween(ENTER_MS)), fadeOut(tween(EXIT_MS)),
+      if (menu.isAtTop) {
+        Modifier.align(Alignment.TopCenter).padding(top = ListOffset)
+      } else {
+        Modifier.align(Alignment.BottomCenter).padding(bottom = ListOffset)
+      }
+    ) {
+      places?.let { OverPage(it.isAtLeft) { MemorizePlaceList(it.title, it.places, isPlaces) } }
     }
 
     val isViews = panel is ReaderPanel.PageViews
@@ -328,10 +344,28 @@ fun ReaderPanels(
         fadeOut(tween(EXIT_MS)),
       Modifier.align(Alignment.CenterStart)
     ) {
-      ReciterList(reciters, reciterId, isReciters, actions.chooseReciter)
+      ReciterList(reciters, reciterId, hasPauses, isReciters, actions.chooseReciter)
     }
 
     Message(message, if (hasControls || (shown is ReaderPanel.VerseMenu && !shown.isAtTop)) 92.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
+  }
+}
+
+/** In the middle of the page on one side, or without a side where it's put. */
+@Composable
+private fun OverPage(isAtLeft: Boolean?, content: @Composable () -> Unit) {
+  Box(if (isAtLeft != null) Modifier.fillMaxWidth() else Modifier) {
+    Box(
+      if (isAtLeft != null) {
+        Modifier.fillMaxWidth(0.5f)
+          .align(if (isAtLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+      } else {
+        Modifier
+      },
+      contentAlignment = Alignment.Center
+    ) {
+      FixedTextSize(content)
+    }
   }
 }
 
@@ -671,15 +705,26 @@ private fun PlayerButton(
   }
 }
 
+/** In two groups, as in the phone app. Each has all of its reciters in the order of their names. */
 @Composable
 private fun ReciterList(
   reciters: List<QariItem>,
   selectedId: Int,
+  hasPauses: Boolean,
   isOpen: Boolean,
-  onChoose: (QariItem) -> Unit
+  onChoose: (QariItem, hasPauses: Boolean) -> Unit
 ) {
-  val selectedIndex = reciters.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+  val groups = remember(reciters) { reciters.grouped() }
+  fun isSelected(group: ReciterGroup, reciter: QariItem) =
+    reciter.id == selectedId && group.hasPauses == (hasPauses || !reciter.isGapless)
+
+  // what's before each group, which has its name above it
+  val starts = groups.runningFold(0) { row, group -> row + 1 + group.reciters.size }
+  val selectedRow = groups.withIndex().firstNotNullOfOrNull { (index, group) ->
+    group.reciters.indexOfFirst { isSelected(group, it) }.takeIf { it >= 0 }?.let { starts[index] + 1 + it }
+  } ?: 1
   val listState = rememberLazyListState()
+  val scope = rememberCoroutineScope()
   val selected = remember { FocusRequester() }
   Column(
     modifier = Modifier
@@ -695,27 +740,43 @@ private fun ReciterList(
       modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
     )
     LazyColumn(state = listState, modifier = Modifier.focusGroup()) {
-      itemsIndexed(reciters, key = { _, reciter -> reciter.id }) { index, reciter ->
-        FocusButton(
-          tag = "reciter_${reciter.id}",
-          isOpen = isOpen,
-          onClick = { onChoose(reciter) },
-          shape = ButtonShape,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .then(if (index == selectedIndex) Modifier.focusRequester(selected) else Modifier)
-            .semantics { this.selected = reciter.id == selectedId },
-          padding = PaddingValues(horizontal = 12.dp)
-        ) { color, _ ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Label(reciter.name, 17, color, modifier = Modifier.weight(1f))
-            if (reciter.id == selectedId) {
-              Icon(rememberVectorPainter(QuranIcons.Check), null, Modifier.size(22.dp), color)
+      groups.forEachIndexed { groupIndex, group ->
+        val start = starts[groupIndex]
+        item(key = "group_${group.hasPauses}") {
+          Label(
+            stringResource(if (group.hasPauses) QariListR.string.qarilist_gapped else QariListR.string.qarilist_gapless),
+            14.5, SecondaryTextColor, FontWeight.Medium,
+            Modifier
+              .padding(start = 12.dp, top = if (groupIndex == 0) 0.dp else 14.dp, bottom = 6.dp)
+              .semantics { heading() }
+              .testTag(if (group.hasPauses) "reciters_gapped" else "reciters_gapless")
+          )
+        }
+        itemsIndexed(group.reciters, key = { _, reciter -> "${group.hasPauses} ${reciter.id}" }) { index, reciter ->
+          val isSelected = isSelected(group, reciter)
+          FocusButton(
+            tag = (if (group.hasPauses) "gapped_" else "reciter_") + reciter.id,
+            isOpen = isOpen,
+            onClick = { onChoose(reciter, group.hasPauses) },
+            shape = ButtonShape,
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(46.dp)
+              .then(if (start + 1 + index == selectedRow) Modifier.focusRequester(selected) else Modifier)
+              .semantics { this.selected = isSelected },
+            padding = PaddingValues(horizontal = 12.dp),
+            onFocus = { isFocused ->
+              // the name of a group can't have the focus, so it would stay out of sight above its first row
+              if (isFocused && index == 0 && listState.isAbove(start)) scope.launch { listState.animateScrollToItem(start) }
+            }
+          ) { color, _ ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Label(reciter.name, 17, color, modifier = Modifier.weight(1f))
+              if (isSelected) Icon(rememberVectorPainter(QuranIcons.Check), null, Modifier.size(22.dp), color)
             }
           }
         }
@@ -724,12 +785,15 @@ private fun ReciterList(
   }
   LaunchedEffect(isOpen, reciters.isNotEmpty()) {
     if (isOpen && reciters.isNotEmpty()) {
-      listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0))
+      listState.scrollToItem((selectedRow - 2).coerceAtLeast(0))
       withFrame()
       selected.requestFocus()
     }
   }
 }
+
+private fun LazyListState.isAbove(row: Int): Boolean =
+  firstVisibleItemIndex > row || firstVisibleItemIndex == row && firstVisibleItemScrollOffset > 0
 
 @Composable
 internal fun Message(message: String?, bottom: Dp, modifier: Modifier) {

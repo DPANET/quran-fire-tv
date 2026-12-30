@@ -12,7 +12,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -36,6 +38,7 @@ import com.quran.data.model.bookmark.EmptyReadingBookmark
 import com.quran.data.model.bookmark.PageReadingBookmark
 import com.quran.data.model.bookmark.ReadingBookmarkTarget
 import com.quran.data.model.bookmark.ReadingBookmarkType
+import com.quran.labs.androidquran.service.AyahPause
 import com.quran.labs.androidquran.util.QuranUtils
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -544,6 +547,65 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(reader.qariManager.currentQari().id).isNotEqualTo(before)
     assertFocused(TAG_RECITER)
   }
+
+  @Test
+  fun `the reciters are in two groups, and the chosen one is remembered`() {
+    open(page = 51)
+    openReciters()
+    val id = reader.qariManager.currentQari().id
+    val all = reader.qariManager.currentQari().let { QariItem.fromQari(reader, it) }
+    assertThat(all.isGapless).isTrue()
+    assertThat(selectedReciters()).containsExactly("reciter_$id")
+    // the name of the group is there with its first reciter
+    pressUntil(KeyEvent.KEYCODE_DPAD_UP) { isShown("reciters_gapless") && focusedTag()?.startsWith("reciter_") == true && isFirstReciter() }
+    assertFits()
+    // down through all of the first group, and on to the same reciter in the second
+    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag()?.startsWith("gapped_") == true }
+    assertThat(isShown("reciters_gapped")).isTrue()
+    assertFits()
+    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag() == "gapped_$id" }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertThat(reader.qariManager.currentQari().id).isEqualTo(id)
+    assertThat(prefs().getBoolean(AyahPause.PREF, false)).isTrue()
+    assertFocused(TAG_RECITER)
+
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitForReciters()
+    assertFocused("gapped_$id")
+    assertThat(selectedReciters()).containsExactly("gapped_$id")
+    assertFits()
+    pressUntil(KeyEvent.KEYCODE_DPAD_UP) { focusedTag() == "reciter_$id" }
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    waitFor(500)
+    assertThat(prefs().getBoolean(AyahPause.PREF, true)).isFalse()
+  }
+
+  private fun prefs() = PreferenceManager.getDefaultSharedPreferences(reader)
+
+  private fun selectedReciters() = compose.onAllNodes(isSelected()).fetchSemanticsNodes().mapNotNull { it.tag }
+    .filter { it.startsWith("reciter_") || it.startsWith("gapped_") }
+
+  private fun focusedTag() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstNotNullOfOrNull { it.tag }
+
+  private fun isShown(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+
+  /** Up doesn't move from it. */
+  private fun isFirstReciter(): Boolean {
+    val before = focusedTag()
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    waitFor(300)
+    return focusedTag() == before
+  }
+
+  private fun pressUntil(key: Int, isThere: () -> Boolean) {
+    repeat(80) {
+      if (isThere()) return
+      press(key)
+      waitFor(300)
+    }
+    throw AssertionError("never there, but at ${focusedTag()}")
+  }
   // endregion
 
   @Test
@@ -579,7 +641,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       assertThat(prefs.getBoolean(Constants.PREF_OVERLAY_PAGE_INFO, true)).isEqualTo(next == PageView.FULL_WIDTH)
       assertThat(reader.panel).isEqualTo(ReaderPanel.None)
       assertThat(reader.currentPage).isEqualTo(51)
-      assertThat(pageBounds().map { it.width() }.distinct()).containsExactly(pager.width)
+      val width = if (next == PageView.FULL_WIDTH) pager.width * 4 / 5 else pager.width
+      assertThat(pageBounds().map { it.width() }.distinct()).containsExactly(width)
       compose.onAllNodesWithTag("page_names").assertCountEquals(if (next == PageView.WHOLE_PAGE) 1 else 0)
       next
     }
@@ -1056,7 +1119,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   }
 
   private fun waitForReciters() {
-    waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true ||
+    waitUntil { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().any { it.tag?.startsWith("reciter_") == true || it.tag?.startsWith("gapped_") == true ||
         it.tag?.startsWith("bookmark_") == true } }
     waitFor(500)
   }
@@ -1126,11 +1189,12 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     val density = reader.resources.displayMetrics.density
     // the page behind can be clicked with a mouse, but isn't one of the buttons
     val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-      .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true ||
+      .filter { it.tag?.startsWith("button_") == true || it.tag?.startsWith("reciter_") == true || it.tag?.startsWith("gapped_") == true ||
         it.tag?.startsWith("bookmark_") == true || it.tag?.startsWith("view_") == true }
     if (reader.panel !is ReaderPanel.Tafsir) assertThat(buttons).isNotEmpty()
     val texts = textNodes()
-    (buttons + texts).forEach {
+    // a row that has left a list can still be known, without a place
+    (buttons + texts).filterNot { it.boundsInRoot.isEmpty }.forEach {
       val bounds = it.boundsInRoot
       assertWithMessage("${it.tag} ${it.words} at $bounds").that(
         bounds.left >= 48 * density && bounds.right <= (960 - 48) * density &&

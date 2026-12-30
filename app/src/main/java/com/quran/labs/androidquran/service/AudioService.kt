@@ -54,7 +54,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import androidx.preference.PreferenceManager
 import com.quran.data.core.QuranInfo
+import com.quran.data.model.SuraAyah
 import com.quran.labs.androidquran.QuranApplication
 import com.quran.labs.androidquran.R
 import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
@@ -87,6 +89,7 @@ import timber.log.Timber
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * Service that handles media playback. This is the Service through which we
@@ -154,6 +157,7 @@ class AudioService : Service(), Player.Listener {
   private var gaplessSuraData: SuraTimings = SuraTimings.EMPTY
   private var currentWord: Int? = null
   private val compositeDisposable = CompositeDisposable()
+  private val ayahPause by lazy { AyahPause(PreferenceManager.getDefaultSharedPreferences(this)) }
   private lateinit var scope: CoroutineScope
 
   @Inject
@@ -181,6 +185,8 @@ class AudioService : Service(), Player.Listener {
         handleIntent(intent)
       } else if (msg.what == MSG_UPDATE_AUDIO_POS) {
         updateAudioPlayPosition()
+      } else if (msg.what == MSG_END_AYAH_PAUSE) {
+        endAyahPause()
       }
     }
   }
@@ -444,7 +450,40 @@ class AudioService : Service(), Player.Listener {
     return -1
   }
 
+  /** Null when no pause comes before the end of this ayah. */
+  private fun timeUntilAyahPause(queue: AudioQueue, ayah: SuraAyah, position: Long): Long? {
+    val request = audioRequest ?: return null
+    val timeLeft = ayahPause.timeLeft(position, endOf(ayah)) ?: return null
+    val isLastOfSura = ayah.ayah == quranInfo.getNumberOfAyahs(ayah.sura)
+    // asks a copy of the queue, so that this one stays where it is
+    return timeLeft.takeIf { AyahPause.isFollowed(queue.withUpdatedAudioRequest(request), ayah, isLastOfSura) }
+  }
+
+  private fun endOf(ayah: SuraAyah): Long =
+    gaplessSuraData.ayahTimings[if (ayah.ayah == quranInfo.getNumberOfAyahs(ayah.sura)) 999 else ayah.ayah + 1]
+
+  private fun startAyahPause(ayah: SuraAyah) {
+    ayahPause.start(endOf(ayah))
+    serviceHandler.removeMessages(MSG_UPDATE_AUDIO_POS)
+    player?.pause()
+    serviceHandler.sendEmptyMessageDelayed(MSG_END_AYAH_PAUSE, AyahPause.LENGTH_MS)
+  }
+
+  private fun endAyahPause() {
+    if (!ayahPause.isOn) return
+    ayahPause.stop()
+    player?.play()
+    serviceHandler.sendEmptyMessageDelayed(MSG_UPDATE_AUDIO_POS, 100)
+  }
+
+  /** Something else was asked for in the meantime. */
+  private fun cancelAyahPause() {
+    serviceHandler.removeMessages(MSG_END_AYAH_PAUSE)
+    ayahPause.stop()
+  }
+
   private fun updateAudioPlayPosition() {
+    if (ayahPause.isOn) return
     if (DEBUG_TIMINGS) {
       Timber.d("updateAudioPlayPosition")
     }
@@ -581,6 +620,16 @@ class AudioService : Service(), Player.Listener {
       // Notify once about the current state
       notifyAyahChanged()
 
+      val shownAyah = SuraAyah(sura, updatedAyah)
+      val timeUntilPause = timeUntilAyahPause(localAudioQueue, shownAyah, localPlayer.currentPosition)
+      if (timeUntilPause == 0L) {
+        startAyahPause(shownAyah)
+        return
+      } else if (timeUntilPause != null) {
+        val delay = (timeUntilPause.coerceIn(5, 10000) / (audioRequest?.playbackSpeed ?: 1f)).toLong()
+        nextUpdateDelay = min(nextUpdateDelay ?: delay, delay)
+      }
+
       // schedule next the update
       if (nextUpdateDelay != null) {
         serviceHandler.sendEmptyMessageDelayed(MSG_UPDATE_AUDIO_POS, nextUpdateDelay)
@@ -638,6 +687,7 @@ class AudioService : Service(), Player.Listener {
     if (State.Playing == state) {
       // Pause exo player and cancel the 'foreground service' state.
       state = State.Paused
+      cancelAyahPause()
       serviceHandler.removeMessages(MSG_UPDATE_AUDIO_POS)
       player?.pause()
       setState(PlaybackStateCompat.STATE_PAUSED)
@@ -728,6 +778,7 @@ class AudioService : Service(), Player.Listener {
   private fun processStopRequest(force: Boolean = false) {
     setState(PlaybackStateCompat.STATE_STOPPED)
     serviceHandler.removeMessages(MSG_UPDATE_AUDIO_POS)
+    cancelAyahPause()
     currentWord = null
     if (State.Preparing == state) {
       shouldStop = true
@@ -835,6 +886,7 @@ class AudioService : Service(), Player.Listener {
     Timber.d("configAndStartExoPlayer()")
 
     val player = player ?: return
+    cancelAyahPause()
 
     if (shouldStop) {
       processStopRequest()
@@ -878,6 +930,8 @@ class AudioService : Service(), Player.Listener {
   private fun playAudio(playRepeatSeparator: Boolean = false) {
     if (isSetupAsForeground || setUpAsForeground()) {
       state = State.Stopped
+      cancelAyahPause()
+      ayahPause.reset()
       relaxResources(releaseExoPlayer = false, stopForeground = false)
       playerOverride = false
       currentWord = null
@@ -1065,6 +1119,8 @@ class AudioService : Service(), Player.Listener {
 
   // Called when the player starts or stops playing
   override fun onIsPlayingChanged(isPlaying: Boolean) {
+    // it goes on by itself, so nobody has to know
+    if (ayahPause.isOn) return
     // Ensure UI stays in sync with actual ExoPlayer state changes
     // Only update state if it's a legitimate transition
     if (isPlaying && state == State.Paused) {
@@ -1080,6 +1136,8 @@ class AudioService : Service(), Player.Listener {
   private fun onSeekCompleted() {
     val player = player ?: return
     Timber.d("seek complete! position: %d", player.currentPosition)
+    cancelAyahPause()
+    ayahPause.reset()
 
     state = State.Playing
     if (!player.isPlaying) {
@@ -1396,6 +1454,7 @@ class AudioService : Service(), Player.Listener {
     private const val NOTIFICATION_CHANNEL_ID = Constants.AUDIO_CHANNEL
     private const val MSG_INCOMING = 1
     private const val MSG_UPDATE_AUDIO_POS = 2
+    private const val MSG_END_AYAH_PAUSE = 3
     private const val DEBUG_TIMINGS = false
 
     // 5 minutes

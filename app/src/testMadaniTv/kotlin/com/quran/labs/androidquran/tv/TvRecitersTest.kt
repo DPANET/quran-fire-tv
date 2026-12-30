@@ -163,4 +163,15 @@ class TvRecitersTest {
     val screen = QuranScreenInfo(context, display, pages.getPageSizeCalculator(DisplaySize(0, 0)))
     return AudioUtils(QuranInfo(MadaniDataSource()), QuranFileUtils(context, pages, screen), QariUtil(pages))
   }
+
+  @Test
+  fun `both groups are in the order of the names, and only those with one file for a sura are gapless`() {
+    val reciters = qaris().map { QariItem.fromQari(context, it) }.sortedByName(Locale.ENGLISH)
+    val (gapless, gapped) = reciters.grouped()
+    assertThat(gapless.hasPauses).isFalse()
+    assertThat(gapped.hasPauses).isTrue()
+    assertThat(gapless.reciters).hasSize(33)
+    assertThat(gapped.reciters).isEqualTo(reciters)
+    assertThat(gapless.reciters).isEqualTo(gapped.reciters.filter { it.isGapless })
+  }
 }

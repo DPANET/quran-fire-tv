@@ -11,13 +11,20 @@ data class PageFit(val horizontal: Int, val vertical: Int, val right: Int = hori
  * Fits the pages to a wide screen.
  *
  * The pages of the book get all of it: two have their text in the middle of their halves, as on a
- * tablet, a whole one keeps it in the middle, and one at full width reaches both edges and scrolls.
+ * tablet, and a whole one keeps it in the middle. One at full width leaves a tenth of the screen on
+ * each side: its letters are the largest, and nearly every verse still fits on the screen.
  * Translations have no fixed shape, so they get all of the area that every TV shows.
  */
 fun pageFit(
+  view: PageView,
   isTranslation: Boolean,
+  screenWidth: Int,
   safeHorizontal: Int,
   safeVertical: Int
 ): PageFit {
-  return if (isTranslation) PageFit(safeHorizontal, safeVertical) else PageFit(horizontal = 0, vertical = 0)
+  return when {
+    isTranslation -> PageFit(safeHorizontal, safeVertical)
+    view == PageView.FULL_WIDTH -> PageFit(horizontal = screenWidth / 10, vertical = 0)
+    else -> PageFit(horizontal = 0, vertical = 0)
+  }
 }

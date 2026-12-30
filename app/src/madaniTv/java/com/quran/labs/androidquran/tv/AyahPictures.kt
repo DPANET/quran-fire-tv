@@ -1,5 +1,6 @@
 package com.quran.labs.androidquran.tv
 
+import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -177,17 +178,36 @@ class AyahPictures @Inject constructor(
 
   // region Pages of one picture
 
+  /** The lines of a verse, in the pixels of its page. Empty until their places are there. */
+  suspend fun rows(verse: SuraAyah): List<VerseRow> = withContext(Dispatchers.IO) {
+    val page = quranInfo.getPageFromSuraAyah(verse.sura, verse.ayah)
+    try {
+      val positions = positionsFile(pageWidth(page)) ?: return@withContext emptyList()
+      readPage(positions, page).words.filter { it.sura == verse.sura && it.ayah == verse.ayah }
+        .groupBy { it.line }.toSortedMap().map { (_, words) -> VerseRow(words.minOf { it.top }, words.maxOf { it.bottom }) }
+    } catch (e: SQLException) {
+      // the file can be half there
+      Timber.w(e, "no places for %d:%d", verse.sura, verse.ayah)
+      emptyList()
+    }
+  }
+
+  /** The size of the pages depends on whether there's one or two on the screen. */
+  private fun pageWidth(page: Int): String? = setOf(quranScreenInfo.widthParam, quranScreenInfo.tabletWidthParam)
+    .firstOrNull { File(quranFileUtils.getQuranImagesDirectory(it), QuranFileUtils.getPageFileName(page)).exists() }
+
+  private fun positionsFile(width: String?): File? =
+    (listOfNotNull(width) + quranScreenInfo.widthParam + quranScreenInfo.tabletWidthParam)
+      .map { File(quranFileUtils.quranAyahDatabaseDirectory, quranFileUtils.getAyaPositionFileName(it)) }
+      .firstOrNull { it.exists() }
+
   private class Word(val line: Int, val sura: Int, val ayah: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
   private class PageData(val words: List<Word>, val numbers: List<Word>)
 
   private fun fromPage(verse: SuraAyah, page: Int): MemorizeVerse? {
-    // the size of the pages depends on whether there's one or two on the screen
-    val width = setOf(quranScreenInfo.widthParam, quranScreenInfo.tabletWidthParam)
-      .firstOrNull { File(quranFileUtils.getQuranImagesDirectory(it), QuranFileUtils.getPageFileName(page)).exists() }
-    val positions = (listOfNotNull(width) + quranScreenInfo.widthParam + quranScreenInfo.tabletWidthParam)
-      .map { File(quranFileUtils.quranAyahDatabaseDirectory, quranFileUtils.getAyaPositionFileName(it)) }
-      .firstOrNull { it.exists() } ?: return null
+    val width = pageWidth(page)
+    val positions = positionsFile(width) ?: return null
     val data = readPage(positions, page)
     val own = data.words.filter { it.sura == verse.sura && it.ayah == verse.ayah }
     if (own.isEmpty()) return null

@@ -26,7 +26,7 @@ import com.quran.labs.androidquran.data.Constants
 
 /** How much of the book is on the screen at once. */
 enum class PageView(@StringRes val label: Int, @StringRes val detail: Int) {
-  /** One page from edge to edge, as the phone app shows it on its side. It scrolls. */
+  /** One page at the width that suits a TV, as the phone app shows it on its side. It scrolls. */
   FULL_WIDTH(R.string.tv_view_full_width, R.string.tv_view_full_width_detail),
   TWO_PAGES(R.string.tv_view_two_pages, R.string.tv_view_two_pages_detail),
 

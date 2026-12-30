@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 enum class MemorizePanel { NONE, BUTTONS, OPTIONS }
 
-/** What the reciter reads before it's the listener's turn. */
+/** What the reciter reads before it's the listener's turn. [FROM_START] is from the verse that they began at. */
 enum class MemorizeRange { AYAH, LAST_TWO, FROM_START }
 
 /** What's chosen in the list of options, which stays that way. Without [times] the reciter goes on until stopped. */
@@ -61,6 +61,25 @@ data class MemorizeOptions(
   }
 }
 
+/** The verse that somebody has come to in a sura, and the one that they [began] at. */
+data class MemorizePlace(val verse: SuraAyah, val began: SuraAyah) {
+  fun save(prefs: SharedPreferences) = prefs.edit { putString(keyOf(verse.sura), "${began.ayah}:${verse.ayah}") }
+
+  companion object {
+    private const val PLACE = "tvMemorizePlace"
+
+    private fun keyOf(sura: Int) = "$PLACE$sura"
+
+    fun of(sura: Int, prefs: SharedPreferences): MemorizePlace? {
+      val (began, ayah) = prefs.getString(keyOf(sura), null)?.split(":")?.mapNotNull { it.toIntOrNull() }
+        ?.takeIf { it.size == 2 && it[0] in 1..it[1] } ?: return null
+      return MemorizePlace(SuraAyah(sura, ayah), SuraAyah(sura, began))
+    }
+
+    fun forget(sura: Int, prefs: SharedPreferences) = prefs.edit { remove(keyOf(sura)) }
+  }
+}
+
 /**
  * Learning a sura one verse at a time: the reciter reads a verse a few times, and then it's the
  * turn of whoever is listening, for as long as they like.
@@ -90,6 +109,10 @@ class TvMemorize(
 
   /** The verse to memorize. */
   var verse by mutableStateOf<SuraAyah?>(null)
+    private set
+
+  /** The first verse of what's being learnt. Going back to before it moves it. */
+  var began: SuraAyah? = null
     private set
 
   /** The verse on the screen, which can be an earlier one while the reciter reads several. */
@@ -143,16 +166,21 @@ class TvMemorize(
     }
   }
 
-  fun open(verse: SuraAyah) {
+  /** Where they were in this sura, until they've come to its end. */
+  fun placeIn(sura: Int): MemorizePlace? = MemorizePlace.of(sura, prefs)
+
+  fun open(verse: SuraAyah, began: SuraAyah = verse) {
     if (isOpen) return
     isOpen = true
+    this.began = began
     onOpenChange(true)
     listenTo(verse)
   }
 
   /** The screen was made anew, and what was heard goes on if it still does. */
-  fun reopen(verse: SuraAyah) {
+  fun reopen(verse: SuraAyah, began: SuraAyah) {
     isOpen = true
+    this.began = began
     this.verse = verse
     shown = verse
     onOpenChange(true)
@@ -195,7 +223,12 @@ class TvMemorize(
     }
   }
 
-  fun next() = if (isLastOfSura) verse?.let { listenTo(SuraAyah(it.sura, 1)) } ?: Unit else move(1)
+  fun next() = if (isLastOfSura) verse?.let { startOver(it.sura) } ?: Unit else move(1)
+
+  private fun startOver(sura: Int) {
+    began = SuraAyah(sura, 1)
+    listenTo(SuraAyah(sura, 1))
+  }
 
   fun previous() = move(-1)
 
@@ -255,6 +288,7 @@ class TvMemorize(
   private fun listenTo(verse: SuraAyah) {
     startJob?.cancel()
     hideButtons()
+    if (began.let { it == null || it.sura != verse.sura || it > verse }) began = verse
     val first = firstOf(verse)
     this.verse = verse
     shown = first
@@ -273,7 +307,7 @@ class TvMemorize(
   private fun firstOf(verse: SuraAyah): SuraAyah = when (options.range) {
     MemorizeRange.AYAH -> verse
     MemorizeRange.LAST_TWO -> SuraAyah(verse.sura, (verse.ayah - 1).coerceAtLeast(1))
-    MemorizeRange.FROM_START -> SuraAyah(verse.sura, 1)
+    MemorizeRange.FROM_START -> began ?: verse
   }
 
   private fun startTurn() {
@@ -283,9 +317,20 @@ class TvMemorize(
     isPaused = false
     isRevealed = false
     shown = verse
+    keepPlace()
     if (player.isActive) player.stop()
     // the buttons are for when they're asked for, but a screen reader needs something to be on
     if (isScreenReaderOn() && panel == MemorizePanel.NONE) showButtons() else restartHideTimer()
+  }
+
+  /** Only what they've had a turn at counts, and not a verse that was opened by mistake. */
+  private fun keepPlace() {
+    val verse = verse ?: return
+    if (quranInfo.isLastOfSura(verse)) {
+      MemorizePlace.forget(verse.sura, prefs)
+    } else {
+      MemorizePlace(verse, began ?: verse).save(prefs)
+    }
   }
 
   private fun pauseOrResume() {

@@ -5,11 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.ScrollView
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
@@ -66,6 +69,7 @@ import com.quran.labs.androidquran.feature.reading.presenter.RecentPagePresenter
 import com.quran.labs.androidquran.model.translation.TranslationVerseLoader
 import com.quran.labs.androidquran.presenter.translation.InlineTranslationPresenterFactory
 import com.quran.labs.androidquran.presenter.translationlist.TranslationListPresenter
+import com.quran.labs.androidquran.service.AyahPause
 import com.quran.labs.androidquran.service.QuranDownloadService
 import com.quran.labs.androidquran.service.util.ServiceIntentHelper
 import com.quran.labs.androidquran.ui.ReadingHost
@@ -83,6 +87,7 @@ import com.quran.labs.androidquran.util.QuranFileUtils
 import com.quran.labs.androidquran.util.QuranScreenInfo
 import com.quran.labs.androidquran.util.QuranSettings
 import com.quran.labs.androidquran.util.QuranUtils
+import com.quran.labs.androidquran.view.HighlightingImageView
 import com.quran.mobile.di.QuranReadingActivityComponent
 import com.quran.mobile.di.QuranReadingActivityComponentProvider
 import com.quran.mobile.di.QuranReadingPageComponent
@@ -107,6 +112,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @ContributesTo(QuranReadingScope::class)
 interface TvReaderComponent {
@@ -170,6 +176,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var message by mutableStateOf<String?>(null)
   private var reciter by mutableStateOf("")
   private var reciterId by mutableIntStateOf(-1)
+  private var hasPauses by mutableStateOf(false)
   private var reciters by mutableStateOf<List<QariItem>>(emptyList())
   private var playerState by mutableStateOf<PlayerState>(PlayerState.Stopped)
   private var firstFocus by mutableStateOf(TAG_SURAS)
@@ -228,6 +235,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var selectedLines: IntRange? = null
   private val longVerse = LongVerse()
 
+  /** The verse that the remote or the reciter is on, with its lines on a page that's one picture. */
+  private var verseRows: Pair<SuraAyah, List<VerseRow>>? = null
+  private var verseRowsJob: Job? = null
+  private var lastScroll = 0L
+
   private var selectedLinesJob: Job? = null
   private var hidePanelJob: Job? = null
   private var screenOffJob: Job? = null
@@ -264,6 +276,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
     val lastMemorizeButton = savedInstanceState?.getString(STATE_LAST_MEMORIZE_BUTTON)
 
+    hasPauses = prefs.getBoolean(AyahPause.PREF, false)
     isListeningTranslated = prefs.getBoolean(PREF_LISTENING_TRANSLATION, false)
     listening = TvListening(lifecycleScope, player, { isDualPages }, ::isScreenReaderOn, ::onListeningChange)
     memorize = TvMemorize(
@@ -287,7 +300,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       showPage(savedInstanceState.getInt(STATE_PAGE, 1), animate = false)
       savedInstanceState.getIntArray(STATE_VERSE)?.let { (sura, ayah) -> select(SuraAyah(sura, ayah)) }
       if (savedInstanceState.getBoolean(STATE_LISTENING)) listening.open()
-      savedInstanceState.getIntArray(STATE_MEMORIZE)?.let { (sura, ayah) -> memorize.reopen(SuraAyah(sura, ayah)) }
+      savedInstanceState.getIntArray(STATE_MEMORIZE)?.let { (sura, ayah, began) -> memorize.reopen(SuraAyah(sura, ayah), SuraAyah(sura, began)) }
     }
 
     watchBookmarks()
@@ -366,6 +379,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           reciter = reciter,
           reciters = reciters,
           reciterId = reciterId,
+          hasPauses = hasPauses,
           tafsir = tafsir,
           tafsirScrolls = tafsirScrolls,
           actions = playerActions,
@@ -411,7 +425,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun fitPages(width: Int, height: Int) {
     if (width == 0 || height == 0) return
     val fit = pageFit(
+      pageView,
       isTranslation,
+      screenWidth = width,
       safeHorizontal = resources.getDimensionPixelSize(R.dimen.tv_safe_horizontal),
       safeVertical = resources.getDimensionPixelSize(R.dimen.tv_safe_vertical)
     ).let {
@@ -586,6 +602,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
         // whoever went to look at another verse stays there until they close it
         if (selectedVerse == null) {
           showVersePage(verse)
+          findLines(verse)
           if (panel is ReaderPanel.Tafsir) openTafsir(verse)
         }
       }
@@ -634,8 +651,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
-  private fun chooseReciter(chosen: QariItem) {
+  private fun chooseReciter(chosen: QariItem, hasPauses: Boolean) {
     val isChange = chosen.id != reciterId
+    this.hasPauses = hasPauses
+    // the recitation that's on takes it from here too
+    prefs.edit { putBoolean(AyahPause.PREF, hasPauses) }
     qariManager.setCurrentQari(chosen.id)
     openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
     // carries on from the same verse with the new voice
@@ -822,6 +842,35 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
             ayahPictures.load(SuraAyah(verse.sura, verse.ayah + 1), isLineByLine, count)
           }
         }
+    }
+  }
+
+  /** At this verse, or first asks whether to go on from the one that they had come to in its sura. */
+  private fun openMemorize(verse: SuraAyah) {
+    val place = memorize.placeIn(verse.sura)
+    val menu = panel
+    when {
+      place == null || menu !is ReaderPanel.VerseMenu -> memorize.open(verse)
+      place.verse == verse -> memorize.open(verse, place.began)
+      else -> openPanel(
+        ReaderPanel.MemorizePlaces(
+          getString(R.string.tv_memorize),
+          listOf(
+            MemorizeStart(
+              "memorize_continue", getString(R.string.tv_memorize_continue, QuranUtils.getLocalizedNumber(place.verse.ayah)),
+              getString(R.string.tv_memorize_continue_detail)
+            ) { memorize.open(place.verse, place.began) },
+            MemorizeStart(
+              "memorize_here", getString(R.string.tv_memorize_here, QuranUtils.getLocalizedNumber(verse.ayah)),
+              getString(R.string.tv_memorize_here_detail)
+            ) { memorize.open(verse) }
+          ),
+          // back returns to the button that opened the list
+          from = menu.copy(focus = TAG_MEMORIZE),
+          // of two pages, the odd one is on the right
+          isAtLeft = isDualPages && pageOf(verse) % 2 == 1
+        )
+      )
     }
   }
 
@@ -1015,6 +1064,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       panel is ReaderPanel.Reciters -> openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
       panel is ReaderPanel.PageViews -> openPanel(ReaderPanel.Controls, focus = TAG_VIEW)
       panel is ReaderPanel.Bookmarks -> closeBookmarks(panel as ReaderPanel.Bookmarks)
+      panel is ReaderPanel.MemorizePlaces -> openPanel(panel.behind)
       panel !is ReaderPanel.None -> closePanel()
       selectedVerse != null -> clearSelection()
       isTranslation -> showTranslation(false)
@@ -1053,6 +1103,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun moveVerse(direction: Int) {
     val current = openTafsirVerse() ?: selectedVerse
     if (current == null) {
+      // more of what's being recited
+      val recited = player.currentVerse?.takeIf { !isTranslation && player.isActive && isShown(it) }
+      if (recited != null && scrollWithinVerse(recited, direction)) return
       select(if (direction > 0) firstVerseShown() else lastVerseShown())
       return
     }
@@ -1075,14 +1128,75 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (isTranslation) {
       return listsShown().any { it.scrollWithinVerse(verse, direction) }
     }
-    val lines = selectedLines ?: return false
     if (pageView != PageView.FULL_WIDTH) return false
+    if (!isLineByLine) return scrollWithinPicture(verse, direction)
+    val lines = selectedLines ?: return false
     val lineSpacing = (viewPager.width - viewPager.paddingLeft - viewPager.paddingRight) * LINE_SPACING
     val readable = viewPager.height - 2 * resources.getDimensionPixelSize(R.dimen.tv_safe_vertical)
     val move = longVerse.linesToMove(lines.last - lines.first + 1, (readable / lineSpacing).toInt(), direction)
     if (move != 0) viewPager.scrollMiddleBy(move * lineSpacing)
     return move != 0
   }
+
+  private fun scrollWithinPicture(verse: SuraAyah, direction: Int): Boolean {
+    val rows = verseRows?.takeIf { it.first == verse }?.second ?: return false
+    val picture = shownPicture(verse) ?: return false
+    val target = picture.window().next(picture.toScreen(rows), direction) ?: return false
+    val now = SystemClock.uptimeMillis()
+    // while it's still on its way, there's no telling what comes next
+    if (now - lastScroll >= SCROLL_MS) {
+      lastScroll = now
+      picture.scroll.smoothScrollTo(0, target)
+    }
+    return true
+  }
+
+  /** The pages only go to a verse that they don't show, and leave a long one with just its first line on the screen. */
+  private fun showStart(verse: SuraAyah) {
+    verseRowsJob?.cancel()
+    verseRows = null
+    if (isLineByLine || isTranslation || pageView != PageView.FULL_WIDTH) return
+    verseRowsJob = lifecycleScope.launch {
+      val rows = ayahPictures.rows(verse)
+      if (rows.isEmpty()) return@launch
+      verseRows = verse to rows
+      // a page that was just turned to has no picture yet
+      withTimeoutOrNull(PAGE_WAIT_MS) {
+        while (shownPicture(verse) == null) delay(SCROLL_CHECK_MS)
+      } ?: return@launch
+      // after the page has gone to where it thinks that the verse is
+      delay(SCROLL_CHECK_MS)
+      val picture = shownPicture(verse) ?: return@launch
+      val onScreen = picture.toScreen(rows)
+      if (picture.window().fits(onScreen)) return@launch
+      lastScroll = SystemClock.uptimeMillis()
+      picture.scroll.smoothScrollTo(0, picture.window().startOf(onScreen))
+    }
+  }
+
+  /** A page that scrolls, with the picture in it. */
+  private inner class ShownPicture(val scroll: ScrollView, val image: ImageView) {
+    fun window() = PageWindow(
+      scroll.scrollY, scroll.height, (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0),
+      resources.getDimensionPixelSize(R.dimen.tv_safe_vertical)
+    )
+
+    fun toScreen(rows: List<VerseRow>) = rows.map { row ->
+      val points = floatArrayOf(0f, row.top, 0f, row.bottom)
+      image.imageMatrix.mapPoints(points)
+      VerseRow(points[1] + image.top + image.paddingTop, points[3] + image.top + image.paddingTop)
+    }
+  }
+
+  private fun shownPicture(verse: SuraAyah): ShownPicture? {
+    if (!isShown(verse)) return null
+    val views = (pagerAdapter.getFragmentIfExists(viewPager.currentItem)?.view as? ViewGroup)?.descendants ?: return null
+    val scroll = views.filterIsInstance<ScrollView>().firstOrNull() ?: return null
+    val image = views.filterIsInstance<HighlightingImageView>().firstOrNull() ?: return null
+    return ShownPicture(scroll, image).takeIf { image.drawable != null && scroll.height > 0 && image.height > 0 && !image.isLayoutRequested }
+  }
+
+  private fun isShown(verse: SuraAyah) = quranInfo.getPositionFromPage(pageOf(verse), isDualPages) == viewPager.currentItem
 
   /** The lists of translated verses on the screen, one for each page. */
   private fun listsShown(): List<RecyclerView> =
@@ -1163,6 +1277,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     selectedLinesJob?.cancel()
     selectedLines = null
     longVerse.reset()
+    showStart(verse)
     if (!isLineByLine) return
     selectedLinesJob = lifecycleScope.launch {
       val lines = pageModel.ayahHighlight(quranInfo.getPageFromSuraAyah(verse.sura, verse.ayah))
@@ -1176,6 +1291,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     selectedVerse = null
     readingEventPresenter.clearJump()
     updatePageMarks()
+    player.currentVerse?.takeIf { player.isActive && isShown(it) }?.let(::findLines)
   }
 
   /** Points out where a sura or a search result starts, without selecting it. */
@@ -1183,6 +1299,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     selectedVerse = null
     updatePageMarks()
     readingEventPresenter.onJump(verse)
+    findLines(verse)
     expireJumpJob?.cancel()
     expireJumpJob = lifecycleScope.launch { readingEventPresenter.expireJumps() }
   }
@@ -1213,7 +1330,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (isDualPages) return
     fitPages(root.width, root.height)
     longVerse.reset()
-    viewPager.post { viewPager.post { selectedVerse?.let { readingEventPresenter.onJump(it) } } }
+    viewPager.post {
+      viewPager.post {
+        selectedVerse?.let {
+          readingEventPresenter.onJump(it)
+          showStart(it)
+        }
+      }
+    }
   }
 
   private fun restartHideTimer() {
@@ -1316,7 +1440,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
         verse?.let(::toggleFavorite)
       }.copy(isOn = isFavorite)
     },
-    button(TAG_MEMORIZE, R.string.tv_memorize, TvIcons.Memorize) { selectedVerse?.let(memorize::open) }
+    button(TAG_MEMORIZE, R.string.tv_memorize, TvIcons.Memorize) { selectedVerse?.let(::openMemorize) }
   ).map { button ->
     button.copy(onClick = {
       lastVerseButton = button.tag
@@ -1516,7 +1640,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     outState.putBoolean(STATE_WAITING_FOR_TAFSIR, isWaitingForTafsir)
     outState.putBoolean(STATE_WAITING_FOR_LISTENING, isWaitingForListeningTranslation)
     outState.putBoolean(STATE_LISTENING, listening.isOpen)
-    memorize.verse?.takeIf { memorize.isOpen }?.let { outState.putIntArray(STATE_MEMORIZE, intArrayOf(it.sura, it.ayah)) }
+    memorize.verse?.takeIf { memorize.isOpen }?.let {
+      outState.putIntArray(STATE_MEMORIZE, intArrayOf(it.sura, it.ayah, (memorize.began ?: it).ayah))
+    }
     selectedVerse?.let { outState.putIntArray(STATE_VERSE, intArrayOf(it.sura, it.ayah)) }
     outState.putString(STATE_LAST_BUTTON, lastButton)
     outState.putString(STATE_LAST_VERSE_BUTTON, lastVerseButton)
@@ -1567,6 +1693,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val STATE_WAITING_FOR_TAFSIR = "waitingForTafsir"
     private const val STATE_WAITING_FOR_LISTENING = "waitingForListeningTranslation"
     private const val STATE_LISTENING = "listening"
+    private const val SCROLL_MS = 300L
+    private const val SCROLL_CHECK_MS = 50L
+    private const val PAGE_WAIT_MS = 5_000L
     private const val STATE_MEMORIZE = "memorize"
     private const val STATE_LAST_VERSE_BUTTON = "lastVerseButton"
     private const val STATE_LAST_MEMORIZE_BUTTON = "lastMemorizeButton"

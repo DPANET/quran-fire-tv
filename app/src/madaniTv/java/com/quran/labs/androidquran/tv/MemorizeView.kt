@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.quran.labs.androidquran.R
+import com.quran.labs.androidquran.common.ui.core.QuranIcons
 import com.quran.labs.androidquran.view.NightModeColorMatrix
 import java.text.NumberFormat
 import java.util.Locale
@@ -312,3 +315,19 @@ private fun OptionList(options: List<MemorizeOption>, isOpen: Boolean, colors: M
     }
   }
 }
+
+/** One of the verses that memorizing can start at. */
+class MemorizeStart(val tag: String, val name: String, val detail: String, val onClick: () -> Unit)
+
+@Composable
+internal fun MemorizePlaceList(title: String, places: List<MemorizeStart>, isOpen: Boolean) = ChoiceList(
+  tag = "memorize_places",
+  title = title,
+  choices = places.map { ListChoice(it.tag, it.name, it.detail, isChosen = false) },
+  startsAt = 0,
+  isOpen = isOpen,
+  icon = { index, _, color, modifier ->
+    Icon(rememberVectorPainter(if (index == 0) QuranIcons.PlayArrow else TvIcons.Memorize), null, modifier, color)
+  },
+  onChoose = { places[it].onClick() }
+)

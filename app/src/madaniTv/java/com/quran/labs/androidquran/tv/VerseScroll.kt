@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.quran.data.model.SuraAyah
 import com.quran.labs.androidquran.ui.translation.TranslationAdapter
 import com.quran.labs.androidquran.ui.translation.TranslationViewRow
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -32,6 +33,35 @@ class LongVerse {
     if (step <= 0) return 0
     hiddenAbove += direction * step
     return direction * step
+  }
+}
+
+/** One line of a verse on its page, from top to bottom. */
+data class VerseRow(val top: Float, val bottom: Float)
+
+/** What the screen shows of a page that scrolls, with a [margin] above and below that a TV can cut off. */
+class PageWindow(private val scrollY: Int, private val height: Int, private val longestScroll: Int, private val margin: Int) {
+
+  fun fits(rows: List<VerseRow>): Boolean = rows.last().bottom - rows.first().top <= height - 2 * margin
+
+  fun startOf(rows: List<VerseRow>): Int = (rows.first().top - margin).toInt().coerceIn(0, longestScroll)
+
+  /**
+   * Where to go for more of a verse that doesn't fit, or null if there's no more in this [direction]. The line
+   * at the end of what was read stays on the screen, to carry on from.
+   */
+  fun next(rows: List<VerseRow>, direction: Int): Int? {
+    if (fits(rows)) return null
+    val top = scrollY + margin
+    val bottom = scrollY + height - margin
+    val target = if (direction > 0) {
+      val end = rows.last().bottom + margin - height
+      min(rows.lastOrNull { it.bottom <= bottom }?.let { it.top - margin } ?: end, end)
+    } else {
+      val start = rows.first().top - margin
+      max(rows.firstOrNull { it.top >= top }?.let { it.bottom + margin - height } ?: start, start)
+    }.toInt().coerceIn(0, longestScroll)
+    return target.takeIf { (it - scrollY) * direction > 1 }
   }
 }
 

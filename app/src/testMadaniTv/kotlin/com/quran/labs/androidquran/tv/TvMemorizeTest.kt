@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -495,14 +496,15 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   }
 
   @Test
-  fun `the reciter can read the last two verses, or all of them`() {
+  fun `the reciter can read the last two verses, or all of them from the first`() {
     memorize(SuraAyah(2, 4), MemorizeOptions(MemorizeRange.LAST_TWO, times = 2))
     assertThat(recitedVerses()).containsExactly(3, 4, 3, 4).inOrder()
     assertTurn(SuraAyah(2, 4))
+    // from where they began
     memorize.change(MemorizeOptions(MemorizeRange.FROM_START, times = 1))
     press(LEFT)
     serve()
-    assertThat(recitedVerses()).containsExactly(1, 2, 3, 4, 5).inOrder()
+    assertThat(recitedVerses()).containsExactly(4, 5).inOrder()
     assertTurn(SuraAyah(2, 5))
     // the first one has none before it
     memorize.close()
@@ -512,6 +514,100 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     memorize.open(SuraAyah(2, 1))
     serve()
     assertThat(recitedVerses()).containsExactly(1)
+  }
+
+  @Test
+  fun `going back to before the first verse makes that the first one`() {
+    memorize(SuraAyah(2, 4), MemorizeOptions(MemorizeRange.FROM_START, times = 1))
+    finishListening()
+    press(RIGHT)
+    serve()
+    assertThat(recitedVerses()).containsExactly(3)
+    press(LEFT)
+    serve()
+    assertThat(recitedVerses()).containsExactly(3, 4).inOrder()
+    // also when the screen is made again
+    controller.recreate()
+    waitFor(1_000)
+    assertThat(memorize.began).isEqualTo(SuraAyah(2, 3))
+    prepareReciter()
+    press(LEFT)
+    waitFor(500)
+    serve()
+    assertThat(recitedVerses()).containsExactly(3, 4, 5).inOrder()
+  }
+
+  @Test
+  fun `it goes on where it was left in the sura, or starts at the selected verse`() {
+    memorize(SuraAyah(2, 3), MemorizeOptions(MemorizeRange.FROM_START, times = 1))
+    finishListening()
+    press(LEFT)
+    serve()
+    finishListening()
+    memorize.close()
+    serve()
+    waitFor(1_000)
+
+    // where they are now needs no question
+    openFromMenu(SuraAyah(2, 4))
+    serve()
+    assertThat(memorize.verse).isEqualTo(SuraAyah(2, 4))
+    finishListening()
+    memorize.close()
+    serve()
+    waitFor(1_000)
+
+    openFromMenu(SuraAyah(2, 1))
+    assertFocused("memorize_continue")
+    assertFits()
+    assertThat(memorize.isOpen).isFalse()
+    back()
+    assertFocused(TAG_MEMORIZE)
+    press(OK)
+    waitFor(500)
+    press(OK)
+    serve()
+    assertThat(memorize.verse).isEqualTo(SuraAyah(2, 4))
+    assertThat(recitedVerses()).containsExactly(3, 4).inOrder()
+    memorize.close()
+    serve()
+    waitFor(1_000)
+
+    openFromMenu(SuraAyah(2, 1))
+    press(DOWN)
+    assertFocused("memorize_here")
+    assertFits()
+    press(OK)
+    serve()
+    assertThat(memorize.verse).isEqualTo(SuraAyah(2, 1))
+    assertThat(recitedVerses()).containsExactly(1)
+  }
+
+  @Test
+  fun `a sura that they came to the end of has nothing to go on with`() {
+    memorize(SuraAyah(114, 5))
+    finishListening()
+    assertThat(memorize.placeIn(114)).isEqualTo(MemorizePlace(SuraAyah(114, 5), SuraAyah(114, 5)))
+    assertThat(memorize.placeIn(113)).isNull()
+    press(LEFT)
+    serve()
+    finishListening()
+    assertThat(memorize.placeIn(114)).isNull()
+  }
+
+  private fun openFromMenu(verse: SuraAyah) {
+    // closing it opens the menu that it's opened from
+    if (reader.panel !is ReaderPanel.None) back()
+    waitFor(500)
+    repeat(20) { if (reader.selectedVerse != verse) press(if (reader.selectedVerse.let { it == null || it < verse }) DOWN else UP) }
+    assertThat(reader.selectedVerse).isEqualTo(verse)
+    press(OK)
+    waitFor(500)
+    // the last one of the row
+    repeat(12) { if (compose.onAllNodes(isFocused()).fetchSemanticsNodes().none { it.config.getOrNull(SemanticsProperties.TestTag) == TAG_MEMORIZE }) press(forward) }
+    assertFocused(TAG_MEMORIZE)
+    press(OK)
+    waitFor(500)
   }
 
   @Test
