@@ -11,7 +11,7 @@ import com.quran.labs.androidquran.data.Constants
  */
 data class ReaderPlace(val sura: Choice, val quarter: Choice, val isListAskedFor: Boolean) {
 
-  /** The [others] are as good, as when several suras are on the page and no verse says which. */
+  /** The [others] are as good, as when several suras start on the page and no verse says which. */
   data class Choice(val best: Int, val others: IntRange)
 }
 
@@ -29,11 +29,13 @@ fun QuranInfo.readerPlace(
     )
   }
   // the first one that starts on the page is what the page is named after
-  val sura = (onPage.start.sura..onPage.endInclusive.sura).firstOrNull { SuraAyah(it, 1) in onPage }
+  val sura = (onPage.start.sura..onPage.endInclusive.sura).firstOrNull { SuraAyah(it, 1) in onPage } ?: onPage.start.sura
   val quarter = (quarterOf(onPage.start)..quarterOf(onPage.endInclusive)).firstOrNull { getQuarterByIndex(it) in onPage }
+    ?: quarterOf(onPage.start)
   return ReaderPlace(
-    ReaderPlace.Choice(sura ?: onPage.start.sura, shown.start.sura..shown.endInclusive.sura),
-    ReaderPlace.Choice(quarter ?: quarterOf(onPage.start), quarterOf(shown.start)..quarterOf(shown.endInclusive)),
+    // not the one that only ends here, which is the one that was opened when reading on into the next
+    ReaderPlace.Choice(sura, sura..shown.endInclusive.sura),
+    ReaderPlace.Choice(quarter, quarter..quarterOf(shown.endInclusive)),
     isListAskedFor
   )
 }
