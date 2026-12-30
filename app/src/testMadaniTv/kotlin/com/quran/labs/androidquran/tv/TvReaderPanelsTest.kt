@@ -556,14 +556,27 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(id).isEqualTo(0)
     val gapped = 2100
     assertThat(selectedReciters()).containsExactly("reciter_$id")
-    // the name of the group is there with its first reciter
-    pressUntil(KeyEvent.KEYCODE_DPAD_UP) { isShown("reciters_gapless") && focusedTag()?.startsWith("reciter_") == true && isFirstReciter() }
     assertFits()
-    // down through all of the first group, and on to the same reciter in the second
-    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag()?.startsWith("gapped_") == true }
-    assertThat(isShown("reciters_gapped")).isTrue()
+    // one press from any name, and the names change with it
+    press(backward)
+    assertFocused("reciters_gapless")
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    assertFocused("reciters_gapless")
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    waitFor(500)
+    assertFocused("reciters_gapped")
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    assertFocused("reciters_gapped")
+    assertThat(isShown("reciter_$id")).isFalse()
+    assertThat(reader.qariManager.currentQari().id).isEqualTo(id)
     assertFits()
+    press(forward)
+    assertThat(focusedTag()).startsWith("gapped_")
     pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag() == "gapped_$gapped" }
+    // and back to the same name
+    press(backward)
+    press(forward)
+    assertFocused("gapped_$gapped")
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitFor(500)
     assertThat(reader.qariManager.currentQari().id).isEqualTo(gapped)
@@ -574,7 +587,11 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertFocused("gapped_$gapped")
     assertThat(selectedReciters()).containsExactly("gapped_$gapped")
     assertFits()
-    pressUntil(KeyEvent.KEYCODE_DPAD_UP) { focusedTag() == "reciter_$id" }
+    press(backward)
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    waitFor(500)
+    press(forward)
+    pressUntil(KeyEvent.KEYCODE_DPAD_DOWN) { focusedTag() == "reciter_$id" }
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitFor(500)
     assertThat(reader.qariManager.currentQari().id).isEqualTo(id)
@@ -586,14 +603,6 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   private fun focusedTag() = compose.onAllNodes(isFocused()).fetchSemanticsNodes().firstNotNullOfOrNull { it.tag }
 
   private fun isShown(tag: String) = compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
-
-  /** Up doesn't move from it. */
-  private fun isFirstReciter(): Boolean {
-    val before = focusedTag()
-    press(KeyEvent.KEYCODE_DPAD_UP)
-    waitFor(300)
-    return focusedTag() == before
-  }
 
   private fun pressUntil(key: Int, isThere: () -> Boolean) {
     repeat(80) {

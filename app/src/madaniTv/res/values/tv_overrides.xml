@@ -7,6 +7,8 @@
   <string name="qari_basfar">Abdullah Basfar</string>
 
   <string name="about_quranicaudio" translatable="false">QuranicAudio by Quran Foundation, EveryAyah and MP3Quran</string>
-  <!-- the same as in the original: its Arabic is changed for TVs, which needs this one here too -->
+  <!-- the same as in the original: their Arabic is changed for TVs, which needs these here too -->
   <string name="qari_hudhayfi_gapless">Ali Al-Hudhaify</string>
+  <string name="qarilist_gapless">Gapless</string>
+  <string name="qarilist_gapped">Gapped</string>
 </resources>

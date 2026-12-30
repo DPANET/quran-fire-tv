@@ -47,9 +47,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -74,7 +75,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -98,7 +98,6 @@ import com.quran.mobile.common.ui.core.R as CoreR
 import com.quran.mobile.feature.audiobar.R as AudioBarR
 import com.quran.mobile.feature.qarilist.R as QariListR
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 
 /** A button whose name shows while it has the focus. [tag] is the fixed name that the remote tests look for. */
 data class PanelButton(
@@ -195,6 +194,11 @@ internal val FocusedTextColor = Color(0xFF12181D)
 
 internal val PanelShape = RoundedCornerShape(13.dp)
 internal val ButtonShape = RoundedCornerShape(8.dp)
+
+// the side of the list of reciters that has the groups
+private val GroupsColor = Color(0x0DFFFFFF)
+private val GroupsShape = RoundedCornerShape(topStart = 13.dp, bottomStart = 13.dp)
+private val ShownGroupColor = Color(0xFF33434D)
 
 // what the bars add to the safe area around their buttons, which are what must never be cut off
 internal val PanelMargin = 30.dp
@@ -704,7 +708,7 @@ private fun PlayerButton(
   }
 }
 
-/** In two groups, as in the phone app. Each has all of its reciters in the order of their names. */
+/** Gapless and gapped are beside the names, so that they're one press away from any of them. */
 @Composable
 private fun ReciterList(
   reciters: List<QariItem>,
@@ -713,82 +717,123 @@ private fun ReciterList(
   onChoose: (QariItem) -> Unit
 ) {
   val groups = remember(reciters) { reciters.grouped() }
-  // what's before each group, which has its name above it
-  val starts = groups.runningFold(0) { row, group -> row + 1 + group.reciters.size }
-  val selectedRow = groups.withIndex().firstNotNullOfOrNull { (index, group) ->
-    group.reciters.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 }?.let { starts[index] + 1 + it }
-  } ?: 1
-  val listState = rememberLazyListState()
-  val scope = rememberCoroutineScope()
-  val selected = remember { FocusRequester() }
-  Column(
+  val isSelectedGapped = reciters.firstOrNull { it.id == selectedId }?.isGapless == false
+  var isGapped by remember { mutableStateOf(isSelectedGapped) }
+  val shownGroup = remember { FocusRequester() }
+  val names = remember { FocusRequester() }
+  Row(
     modifier = Modifier
       .padding(start = PanelMargin, top = 12.dp, bottom = 12.dp)
-      .width(380.dp)
+      .width(530.dp)
       .fillMaxHeight()
       .background(PanelColor, PanelShape)
-      .padding(start = PanelPadding, end = 10.dp, top = 17.dp, bottom = 15.dp)
       .testTag("reciter_list")
   ) {
-    Label(
-      stringResource(QariListR.string.qarilist_select_qari), 19, weight = FontWeight.SemiBold,
-      modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
-    )
-    LazyColumn(state = listState, modifier = Modifier.focusGroup()) {
-      groups.forEachIndexed { groupIndex, group ->
-        val start = starts[groupIndex]
-        item(key = "group_${group.isGapped}") {
+    Column(
+      modifier = Modifier
+        .width(160.dp)
+        .fillMaxHeight()
+        .background(GroupsColor, GroupsShape)
+        .padding(start = 10.dp, end = 10.dp, top = 52.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+      groups.forEach { group ->
+        val isShown = group.isGapped == isGapped
+        FocusButton(
+          tag = if (group.isGapped) "reciters_gapped" else "reciters_gapless",
+          isOpen = isOpen && reciters.isNotEmpty(),
+          onClick = { names.requestFocus() },
+          shape = ButtonShape,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .background(if (isShown) ShownGroupColor else Color.Transparent, ButtonShape)
+            .then(if (isShown) Modifier.focusRequester(shownGroup) else Modifier)
+            .focusProperties {
+              start = FocusRequester.Cancel
+              end = names
+              // the nearest one below or above would be a name
+              if (group.isGapped) down = FocusRequester.Cancel else up = FocusRequester.Cancel
+            }
+            .semantics { this.selected = isShown },
+          padding = PaddingValues(horizontal = 12.dp),
+          onFocus = { isFocused -> if (isFocused) isGapped = group.isGapped },
+          restingColor = if (isShown) TextColor else SecondaryTextColor
+        ) { color, _ ->
           Label(
             stringResource(if (group.isGapped) QariListR.string.qarilist_gapped else QariListR.string.qarilist_gapless),
-            14.5, SecondaryTextColor, FontWeight.Medium,
-            Modifier
-              .padding(start = 12.dp, top = if (groupIndex == 0) 0.dp else 14.dp, bottom = 6.dp)
-              .semantics { heading() }
-              .testTag(if (group.isGapped) "reciters_gapped" else "reciters_gapless")
+            17, color, FontWeight.Medium, Modifier.fillMaxWidth()
           )
         }
-        itemsIndexed(group.reciters, key = { _, reciter -> reciter.id }) { index, reciter ->
-          val isSelected = reciter.id == selectedId
-          FocusButton(
-            tag = (if (group.isGapped) "gapped_" else "reciter_") + reciter.id,
-            isOpen = isOpen,
-            onClick = { onChoose(reciter) },
-            shape = ButtonShape,
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(46.dp)
-              .then(if (start + 1 + index == selectedRow) Modifier.focusRequester(selected) else Modifier)
-              .semantics { this.selected = isSelected },
-            padding = PaddingValues(horizontal = 12.dp),
-            onFocus = { isFocused ->
-              // the name of a group can't have the focus, so it would stay out of sight above its first row
-              if (isFocused && index == 0 && listState.isAbove(start)) scope.launch { listState.animateScrollToItem(start) }
-            }
-          ) { color, _ ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Label(reciter.name, 17, color, modifier = Modifier.weight(1f))
-              if (isSelected) Icon(rememberVectorPainter(QuranIcons.Check), null, Modifier.size(22.dp), color)
-            }
-          }
-        }
+      }
+    }
+    Column(Modifier.weight(1f).padding(start = 10.dp, end = 10.dp, top = 17.dp, bottom = 15.dp)) {
+      Label(
+        stringResource(QariListR.string.qarilist_select_qari), 19, weight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+      )
+      // each group starts from its own place in the list
+      if (reciters.isNotEmpty()) key(isGapped) {
+        ReciterNames(groups.first { it.isGapped == isGapped }, selectedId, isOpen, names, shownGroup, onChoose)
       }
     }
   }
   LaunchedEffect(isOpen, reciters.isNotEmpty()) {
     if (isOpen && reciters.isNotEmpty()) {
-      listState.scrollToItem((selectedRow - 2).coerceAtLeast(0))
+      isGapped = isSelectedGapped
       withFrame()
-      selected.requestFocus()
+      names.requestFocus()
     }
   }
 }
 
-private fun LazyListState.isAbove(row: Int): Boolean =
-  firstVisibleItemIndex > row || firstVisibleItemIndex == row && firstVisibleItemScrollOffset > 0
+@Composable
+private fun ReciterNames(
+  group: ReciterGroup,
+  selectedId: Int,
+  isOpen: Boolean,
+  names: FocusRequester,
+  shownGroup: FocusRequester,
+  onChoose: (QariItem) -> Unit
+) {
+  // where the focus comes back to from the groups
+  var current by remember {
+    mutableIntStateOf(group.reciters.indexOfFirst { it.id == selectedId }.coerceAtLeast(0))
+  }
+  val listState = rememberLazyListState((current - 2).coerceAtLeast(0))
+  LazyColumn(state = listState, modifier = Modifier.focusGroup()) {
+    itemsIndexed(group.reciters, key = { _, reciter -> reciter.id }) { index, reciter ->
+      val isSelected = reciter.id == selectedId
+      FocusButton(
+        tag = (if (group.isGapped) "gapped_" else "reciter_") + reciter.id,
+        isOpen = isOpen,
+        onClick = { onChoose(reciter) },
+        shape = ButtonShape,
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(46.dp)
+          .then(if (index == current) Modifier.focusRequester(names) else Modifier)
+          .focusProperties {
+            start = shownGroup
+            if (index == 0) up = FocusRequester.Cancel
+            if (index == group.reciters.lastIndex) down = FocusRequester.Cancel
+          }
+          .semantics { this.selected = isSelected },
+        padding = PaddingValues(horizontal = 12.dp),
+        onFocus = { isFocused -> if (isFocused) current = index }
+      ) { color, _ ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Label(reciter.name, 17, color, modifier = Modifier.weight(1f))
+          if (isSelected) Icon(rememberVectorPainter(QuranIcons.Check), null, Modifier.size(22.dp), color)
+        }
+      }
+    }
+  }
+}
 
 @Composable
 internal fun Message(message: String?, bottom: Dp, modifier: Modifier) {

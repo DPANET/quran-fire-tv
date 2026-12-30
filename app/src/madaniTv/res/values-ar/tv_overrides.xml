@@ -3,4 +3,7 @@
   <string name="qari_basfar">عبد الله بصفر</string>
   <!-- there are two imams with this family name -->
   <string name="qari_hudhayfi_gapless">علي بن عبد الرحمن الحذيفي</string>
+  <!-- short enough to fit beside the names of the reciters -->
+  <string name="qarilist_gapless">متواصلة</string>
+  <string name="qarilist_gapped">غير متواصلة</string>
 </resources>
