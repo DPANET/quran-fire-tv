@@ -48,7 +48,6 @@ import com.quran.labs.androidquran.common.ui.core.darkSurface
 import com.quran.labs.androidquran.common.ui.core.lightSurface
 import com.quran.labs.androidquran.data.Constants
 import com.quran.labs.androidquran.ui.QuranActivity
-import com.quran.labs.androidquran.ui.fragment.JuzListFragment
 import com.quran.labs.androidquran.ui.fragment.SuraListFragment
 import com.quran.labs.androidquran.util.QuranUtils
 import com.quran.mobile.feature.downloadmanager.AudioManagerActivity
@@ -71,7 +70,7 @@ interface TvScreensComponent {
  */
 class TvScreens : ActivityLifecycleCallbacks {
   /** Until the lists are back on the screen. */
-  private var leftAt: ReaderPlace? = null
+  private var leftAt: SuraPlace? = null
 
   override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
     if (activity is TvReaderActivity) return
@@ -108,7 +107,7 @@ class TvScreens : ActivityLifecycleCallbacks {
 
   override fun onActivityResumed(activity: Activity) {
     if (activity is QuranActivity) {
-      leftAt?.let { (activity.window.decorView.getTag(R.id.tv_focus) as? ScreenFocus)?.moveTo(indexLists(activity, it), it.isListAskedFor) }
+      leftAt?.let { (activity.window.decorView.getTag(R.id.tv_focus) as? ScreenFocus)?.moveToSura(SuraList(activity), it) }
       leftAt = null
     }
     // the search page stays open, and gets the words to look for as a new intent
@@ -118,7 +117,7 @@ class TvScreens : ActivityLifecycleCallbacks {
   }
 
   override fun onActivityPaused(activity: Activity) {
-    if (activity is TvReaderActivity) leftAt = activity.place()
+    if (activity is TvReaderActivity) leftAt = activity.suraPlace()
   }
 
   override fun onActivityStopped(activity: Activity) = Unit
@@ -213,38 +212,17 @@ class TvScreens : ActivityLifecycleCallbacks {
   }
 }
 
-/** One of the phone's lists, which only know the place that they were scrolled to, and the row to show in it. */
-private class IndexList(
-  private val activity: QuranActivity,
-  index: Int,
-  private val fragment: Class<out Fragment>,
-  private val choice: ReaderPlace.Choice,
-  private val rowOf: (value: Int, rows: Int) -> Int
-) {
-  // the tabs are the other way around in Arabic
-  val tab = if (QuranUtils.isRtl()) activity.findViewById<ViewPager>(R.id.index_pager).adapter!!.count - 1 - index else index
+/** The phone's list of suras, which only knows the place that it was scrolled to. */
+private class SuraList(private val activity: QuranActivity) {
+  private val component = (activity.application as QuranApplication).applicationComponent as TvScreensComponent
 
-  /** Without its rows, which can come late, there's nothing to go by. */
+  val tab: Int get() = if (QuranUtils.isRtl()) activity.findViewById<ViewPager>(R.id.index_pager).adapter!!.count - 1 else 0
+
   val view: RecyclerView?
-    get() = activity.supportFragmentManager.fragments.firstOrNull(fragment::isInstance)
-      ?.view?.findViewById<RecyclerView>(R.id.recycler_view)?.takeIf { it.adapter!!.itemCount > 0 }
+    get() = activity.supportFragmentManager.fragments.firstNotNullOfOrNull { it as? SuraListFragment }
+      ?.view?.findViewById(R.id.recycler_view)
 
-  // the one that was opened from here, if it's still as good as the others on its page
-  private val value = view?.let { list -> choice.others.firstOrNull { rowOf(it, list.adapter!!.itemCount) == focusedRow(list) } }
-    ?: choice.best
-  var scrolledTo = RecyclerView.NO_POSITION
-
-  fun row(list: RecyclerView): Int = rowOf(value, list.adapter!!.itemCount)
-
-  fun focusedRow(list: RecyclerView): Int? = list.focusedChild?.let(list::getChildAdapterPosition)
-}
-
-private fun indexLists(activity: QuranActivity, place: ReaderPlace): List<IndexList> {
-  val info = ((activity.application as QuranApplication).applicationComponent as TvScreensComponent).quranInfo
-  return listOf(
-    IndexList(activity, 0, SuraListFragment::class.java, place.sura, info::suraRow),
-    IndexList(activity, 1, JuzListFragment::class.java, place.quarter) { quarter, _ -> quarterRow(quarter) }
-  )
+  fun rowOf(sura: Int, list: RecyclerView): Int = component.quranInfo.suraRow(sura, list.adapter!!.itemCount)
 }
 
 /** Starts the remote on a screen's list, and brings it back when it's on something off the screen. */
@@ -259,10 +237,9 @@ private class ScreenFocus(
   private var isUsed = false
   private var isWaitingForResults = false
   private var isChecking = false
-  private var lists = emptyList<IndexList>()
-
-  // from the reader, and not used since
-  private var isBack = false
+  private var suras: SuraList? = null
+  private var place: SuraPlace? = null
+  private var scrolledTo = RecyclerView.NO_POSITION
 
   init {
     decor.descendants.filterIsInstance<Toolbar>().forEach {
@@ -279,10 +256,7 @@ private class ScreenFocus(
       private val original = window.callback
       override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         isUsed = true
-        if (event.action == KeyEvent.ACTION_DOWN) {
-          isBack = false
-          lists = lists.filter { it.tab != pager?.currentItem }
-        }
+        if (event.action == KeyEvent.ACTION_DOWN) place = null
         return original.dispatchKeyEvent(event)
       }
 
@@ -307,23 +281,28 @@ private class ScreenFocus(
     decor.invalidate()
   }
 
-  /** Until the remote is used on each of them, as the rows can come late, or once more. */
-  fun moveTo(lists: List<IndexList>, isFirstAskedFor: Boolean) {
-    this.lists = lists
-    isBack = true
-    if (isFirstAskedFor) pager?.currentItem = lists.first().tab
+  /** Until the remote is used, as the rows can come late, or once more. */
+  fun moveToSura(list: SuraList, place: SuraPlace) {
+    suras = list
+    val rows = list.view ?: return
+    val focusedRow = rows.focusedChild?.let(rows::getChildAdapterPosition)
+    // the one that was opened from here, if it's still as good as the others on its page
+    val opened = place.others.firstOrNull { list.rowOf(it, rows) == focusedRow }
+    this.place = if (opened != null) place.copy(sura = opened) else place
+    scrolledTo = RecyclerView.NO_POSITION
+    if (place.isAskedFor) pager?.currentItem = list.tab
     decor.invalidate()
   }
 
-  /** Whether this list has the focus, or is about to. */
-  private fun showPlace(place: IndexList): Boolean {
-    val list = place.view ?: return false
-    // on the way along the tabs, it's the tab that has the focus
-    val isOpen = pager?.currentItem == place.tab && (isBack || pager.hasFocus())
-    val row = place.row(list)
-    if (place.focusedRow(list) == row) return isOpen
-    if (row != place.scrolledTo) {
-      place.scrolledTo = row
+  /** Whether the list of suras has the focus, or is about to. */
+  private fun showSura(place: SuraPlace): Boolean {
+    val suras = suras ?: return false
+    val list = suras.view ?: return false
+    val isOpen = pager?.currentItem == suras.tab
+    val row = suras.rowOf(place.sura, list)
+    if (list.focusedChild?.let(list::getChildAdapterPosition) == row) return isOpen
+    if (row != scrolledTo) {
+      scrolledTo = row
       (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(row, list.height / 3)
     } else if (isOpen) {
       list.findViewHolderForAdapterPosition(row)?.itemView?.requestFocus()
@@ -332,7 +311,7 @@ private class ScreenFocus(
   }
 
   override fun onPreDraw(): Boolean {
-    if (lists.count(::showPlace) > 0) return true
+    if (place?.let(::showSura) == true) return true
     val focused = decor.findFocus()
     // a list can be filled late, or again, which leaves the focus on the toolbar
     if (isWaitingForResults || (!isUsed && focused !is EditText)) focusList(focused)

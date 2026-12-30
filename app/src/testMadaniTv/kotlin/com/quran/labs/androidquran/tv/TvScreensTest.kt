@@ -160,9 +160,8 @@ abstract class TvScreensTest {
         val shown = read(page)
         assertThat(shown).isEqualTo(if (isDual && page % 2 == 0) page - 1 else page)
         val last = info.getPageBounds(if (isDual) shown + 1 else shown)[2]
-        // another one that starts here too stays
-        val named = info.getSuraNumberFromPage(shown)
-        val sura = before?.takeIf { it in named..last } ?: named
+        // a sura that's on the page anyway stays
+        val sura = before?.takeIf { it in info.getPageBounds(shown)[0]..last } ?: info.getSuraNumberFromPage(shown)
         assertWithMessage("page $page").that(focusedSura()).isEqualTo(sura)
         assertFocusShows()
       }
@@ -200,105 +199,6 @@ abstract class TvScreensTest {
     assertThat(pager.currentItem).isEqualTo(suras)
     assertThat(focusedSura()).isEqualTo(36)
     assertFocusShows()
-  }
-
-  @Test
-  fun `reading on into the next sura moves the list on to it`() {
-    useOnePage()
-    openLists()
-    val info = quranInfo()
-    // the next one starts on a page of its own, or under the end of this one
-    val suras = listOf(29) + (1..113).filter { info.getPageNumberForSura(it) < info.getPageNumberForSura(it + 1) }.shuffled().take(9)
-    val wrong = suras.mapNotNull { sura ->
-      val first = info.getPageNumberForSura(sura)
-      val next = info.getPageNumberForSura(sura + 1)
-      read(first) { it.selectedVerse(SuraAyah(sura, 1)) }
-      assertThat(focusedSura()).isEqualTo(sura)
-      val left = read(next - 1) { it.press(LEFT) }
-      if (sura == 29) takePicture("list")
-      val wanted = info.getSuraNumberFromPage(next)
-      println("WALK from sura $sura on to page $next: left on ${left}, wanted $wanted, was on ${focusedSura()}")
-      if (focusedSura() == wanted) null else sura
-    }
-    assertThat(wrong).isEmpty()
-  }
-
-  @Test
-  fun `the list is on the sura that the channel buttons went to`() {
-    useOnePage()
-    openLists()
-    read(604) { it.press(KeyEvent.KEYCODE_CHANNEL_UP) }
-    assertThat(focusedSura()).isEqualTo(113)
-    read(604) { it.press(KeyEvent.KEYCODE_CHANNEL_UP, times = 2) }
-    assertThat(focusedSura()).isEqualTo(114)
-    read(596) { it.press(KeyEvent.KEYCODE_CHANNEL_DOWN) }
-    // the page begins with the end of 92
-    assertThat(focusedSura()).isEqualTo(91)
-  }
-
-  private fun useOnePage() = prefs.edit().putString(Constants.PREF_PAGE_TYPE, "madani")
-    .putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, false).commit()
-
-  private fun TvReaderActivity.selectedVerse(verse: SuraAyah) = ReflectionHelpers.setField(this, "selectedVerse", verse)
-
-  private fun TvReaderActivity.press(key: Int, times: Int = 1) = repeat(times) {
-    dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
-    dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
-    shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
-  }
-
-  private fun takePicture(name: String) {
-    val folder = java.io.File(System.getenv("TV_PICTURES") ?: return)
-    val picture = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
-    root.draw(android.graphics.Canvas(picture))
-    java.io.File(folder, "$name-${context.resources.configuration.locales[0].language}.png").outputStream()
-      .use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-  }
-
-  @Test
-  fun `the juz' tab is on the quarter that was read, and stays usable`() {
-    openLists()
-    val info = quranInfo()
-    val pager = activity.findViewById<ViewPager>(R.id.index_pager)
-    val towardsJuz = if (pager.currentItem == 0) RIGHT else LEFT
-    val suras = pager.currentItem
-    listOf(true, false).forEach { isDual ->
-      prefs.edit().putBoolean(Constants.PREF_DUAL_PAGE_ENABLED, isDual).commit()
-      ((1..604).shuffled().take(6) + listOf(604, 1)).forEach { page ->
-        // straight back to it
-        val wasOn = if (pager.currentItem == suras) null else focusedQuarter()
-        val shown = read(page)
-        val bounds = info.getPageBounds(shown)
-        val last = info.getPageBounds(if (isDual) shown + 1 else shown)
-        val quarters = (0 until 240).map(info::getQuarterByIndex)
-        val first = quarters.indexOfLast { it <= SuraAyah(bounds[0], bounds[1]) }
-        val named = quarters.indexOfFirst { it >= SuraAyah(bounds[0], bounds[1]) && it <= SuraAyah(bounds[2], bounds[3]) }
-        val best = named.takeIf { it != -1 } ?: first
-        val expected = wasOn?.takeIf { it in best..quarters.indexOfLast { it <= SuraAyah(last[2], last[3]) } } ?: best
-        // and from the suras, the first time after reading
-        if (pager.currentItem == suras) press(towardsJuz)
-        assertWithMessage("page $page").that(focusedQuarter()).isEqualTo(expected)
-        assertFocusShows()
-      }
-      press(UP)
-      press(if (towardsJuz == RIGHT) LEFT else RIGHT)
-      assertThat(pager.currentItem).isEqualTo(suras)
-      press(DOWN)
-    }
-    // along the tabs, the focus stays on them
-    read(200)
-    press(UP)
-    while (!focused().isInside(R.id.indicator)) press(UP)
-    press(towardsJuz)
-    assertThat(focused().isInside(R.id.indicator)).isTrue()
-  }
-
-  private fun focusedQuarter(): Int {
-    val list = focused().parent as RecyclerView
-    assertThat(list.adapter!!.itemCount).isEqualTo(270)
-    val row = list.getChildAdapterPosition(focused())
-    assertThat(row % 9).isNotEqualTo(0)
-    return row / 9 * 8 + row % 9 - 1
   }
 
   /** Opens the reader over the lists and leaves it, and gives the first page that it showed. */
