@@ -96,7 +96,7 @@ import com.quran.mobile.feature.audiobar.R as AudioBarR
 import com.quran.mobile.feature.qarilist.R as QariListR
 import kotlinx.coroutines.flow.Flow
 
-/** A button with its name under its icon. [tag] is the fixed name that the remote tests look for. */
+/** A button whose name shows while it has the focus. [tag] is the fixed name that the remote tests look for. */
 data class PanelButton(
   val tag: String,
   val label: String,
@@ -167,8 +167,8 @@ internal val PanelColor = Color(0xFA171E25)
 private val BarColor = PanelColor.copy(alpha = 0.8f)
 internal val TextColor = Color(0xFFEEF2F4)
 internal val SecondaryTextColor = Color(0xFFB9C5CC)
-private val FocusedColor = Color(0xFFEAF2F5)
-private val FocusedTextColor = Color(0xFF12181D)
+internal val FocusedColor = Color(0xFFEAF2F5)
+internal val FocusedTextColor = Color(0xFF12181D)
 
 internal val PanelShape = RoundedCornerShape(13.dp)
 internal val ButtonShape = RoundedCornerShape(8.dp)
@@ -232,7 +232,7 @@ fun ReaderPanels(
 
     Panel(hasControls, slideFromTop, slideToTop, Modifier.align(Alignment.TopCenter)) {
       FixedTextSize {
-        InfoBar(title, subtitle, controls, isControls, isAtTop = true, hasNames = false, "reader_info", firstFocus, ::requester)
+        InfoBar(title, subtitle, controls, isControls, isAtTop = true, "reader_info", firstFocus, ::requester)
       }
     }
     Panel(hasControls, slideFromBottom, slideToBottom, Modifier.align(Alignment.BottomCenter)) {
@@ -250,10 +250,10 @@ fun ReaderPanels(
       if (menu.isAtTop) slideToTop else slideToBottom,
       Modifier.align(if (menu.isAtTop) Alignment.TopCenter else Alignment.BottomCenter)
     ) {
-      val first = menu.focus ?: verseButtons.first().tag
+      val first = menu.focus.takeIf { tag -> verseButtons.any { it.tag == tag } } ?: verseButtons.first().tag
       FixedTextSize {
         InfoBar(
-          menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, hasNames = true, "verse_menu", first, ::requester
+          menu.title, menu.subtitle, verseButtons, isMenu, menu.isAtTop, "verse_menu", first, ::requester
         )
       }
       InitialFocus(isMenu) { requester(first) }
@@ -380,7 +380,6 @@ private fun InfoBar(
   buttons: List<PanelButton>,
   isOpen: Boolean,
   isAtTop: Boolean,
-  hasNames: Boolean,
   tag: String,
   firstFocus: String,
   requester: (String) -> FocusRequester
@@ -393,7 +392,8 @@ private fun InfoBar(
       .background(BarColor, PanelShape)
       // the side towards the edge of the screen is the one that a TV can cut off
       .padding(horizontal = PanelPadding)
-      .padding(top = if (isAtTop) 15.dp else 5.dp, bottom = if (isAtTop) 5.dp else 15.dp)
+      // at the bottom, the name of a button is the last thing in it, and has to stay inside of the safe area
+      .padding(top = if (isAtTop) 15.dp else 3.dp, bottom = if (isAtTop) 5.dp else 17.dp)
       .testTag(tag),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -402,7 +402,7 @@ private fun InfoBar(
       Label(title, 19, weight = FontWeight.SemiBold)
       Label(subtitle, 14.5, SecondaryTextColor)
     }
-    ButtonRow(buttons, isOpen, hasNames, firstFocus, requester)
+    ButtonRow(buttons, isOpen, firstFocus, requester)
   }
 }
 
@@ -410,7 +410,6 @@ private fun InfoBar(
 private fun ButtonRow(
   buttons: List<PanelButton>,
   isOpen: Boolean,
-  hasNames: Boolean,
   firstFocus: String,
   requester: (String) -> FocusRequester
 ) {
@@ -422,25 +421,7 @@ private fun ButtonRow(
     horizontalArrangement = Arrangement.spacedBy(4.dp)
   ) {
     buttons.forEach { button ->
-      if (!hasNames) {
-        IconButton(button, isOpen, Modifier.focusRequester(requester(button.tag)))
-        return@forEach
-      }
-      FocusButton(
-        tag = button.tag,
-        isOpen = isOpen,
-        onClick = button.onClick,
-        shape = ButtonShape,
-        modifier = Modifier.height(54.dp).widthIn(min = 66.dp).focusRequester(requester(button.tag))
-          .semantics { selected = button.isOn },
-        padding = PaddingValues(horizontal = 8.dp),
-        restingColor = if (button.isOn) OnColor else TextColor
-      ) { color, scale ->
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Icon(button.icon.painter(), null, Modifier.size(23.dp).scale(scale), color)
-          Label(button.label, 14, color)
-        }
-      }
+      IconButton(button, isOpen, Modifier.focusRequester(requester(button.tag)))
     }
   }
 }
@@ -455,9 +436,13 @@ private fun IconButton(button: PanelButton, isOpen: Boolean, modifier: Modifier)
       isOpen = isOpen,
       onClick = button.onClick,
       shape = CircleShape,
-      modifier = modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = button.label },
+      modifier = modifier.fillMaxWidth().height(36.dp).semantics {
+        contentDescription = button.label
+        selected = button.isOn
+      },
       padding = PaddingValues(0.dp),
-      onFocus = { isFocused = it }
+      onFocus = { isFocused = it },
+      restingColor = if (button.isOn) OnColor else TextColor
     ) { color, scale ->
       Icon(button.icon.painter(), null, Modifier.size(25.dp).scale(scale), color)
     }
@@ -753,15 +738,17 @@ internal fun FocusButton(
   onFocus: (Boolean) -> Unit = {},
   contentKey: Any? = null,
   restingColor: Color = TextColor,
+  focusedColor: Color = FocusedColor,
+  focusedTextColor: Color = FocusedTextColor,
   content: @Composable (Color, Float) -> Unit
 ) {
   val interactions = remember { MutableInteractionSource() }
   val isFocused by interactions.collectIsFocusedAsState()
   val background by animateColorAsState(
-    if (isFocused) FocusedColor else FocusedColor.copy(alpha = 0f), tween(FOCUS_MS), label = "background"
+    if (isFocused) focusedColor else focusedColor.copy(alpha = 0f), tween(FOCUS_MS), label = "background"
   )
   val color by animateColorAsState(
-    if (isFocused) FocusedTextColor else restingColor, tween(FOCUS_MS), label = "color"
+    if (isFocused) focusedTextColor else restingColor, tween(FOCUS_MS), label = "color"
   )
   val scale by animateFloatAsState(if (isFocused) 1.1f else 1f, tween(FOCUS_MS), label = "scale")
   val currentOnFocus by rememberUpdatedState(onFocus)

@@ -75,6 +75,11 @@ class TvPlayer @Inject constructor(
     .filterIsInstance<AudioStatus.Playback>()
     .map { it.currentAyah }
 
+  /** How often the verses of [playRange] were started, with this time. */
+  val timesPlayed: Flow<Int> = statusRepository.audioPlaybackFlow
+    .filterIsInstance<AudioStatus.Playback>()
+    .map { it.rangePlayedTimes }
+
   val currentVerse: SuraAyah? get() = playback?.currentAyah
   val isActive: Boolean get() = playback != null
   val isPlaying: Boolean get() = playback?.playbackStatus == PlaybackStatus.PLAYING
@@ -170,18 +175,38 @@ class TvPlayer @Inject constructor(
       sayMissing(from)
       return
     }
-    val end = MissingSuras.endBefore(qari.id, from, wanted, quranInfo)
+    timer.hasRange = false
+    present(from, MissingSuras.endBefore(qari.id, from, wanted, quranInfo), qari, repeat, 0, false, speed)
+  }
+
+  /** Recites some verses of a sura [times] over, or with 0 until it's stopped. Returns false if it can't. */
+  fun playRange(from: SuraAyah, to: SuraAyah, times: Int, speed: Float): Boolean {
+    timer.turnOff()
+    val qari = QariItem.fromQari(context, qariManager.currentQari())
+    if (isMissing(from, qari)) {
+      stop()
+      sayMissing(from)
+      return false
+    }
+    timer.hasRange = true
+    present(from, to, qari, 0, times - 1, true, speed)
+    return true
+  }
+
+  private fun present(
+    from: SuraAyah, to: SuraAyah, qari: QariItem, repeat: Int, rangeRepeat: Int, isLimited: Boolean, speed: Float
+  ) {
     // they may be gone, for example after the reciter's files were removed
     qari.databaseName?.let { name ->
       audioUtils.getLocalQariUrl(qari)?.let { RecitationTimings.install(context, it, name) }
     }
     presenter.play(
       from,
-      end,
+      to,
       qari,
       verseRepeat = repeat,
-      rangeRepeat = 0,
-      enforceRange = false,
+      rangeRepeat = rangeRepeat,
+      enforceRange = isLimited,
       playbackSpeed = speed,
       shouldStream = settings.shouldStream()
     )
@@ -220,6 +245,8 @@ class TvPlayer @Inject constructor(
   fun changeRepeat() = update { it.copy(repeatInfo = REPEATS.after(it.repeatInfo)) }
 
   fun changeSpeed() = update { it.copy(playbackSpeed = SPEEDS.after(it.playbackSpeed)) }
+
+  fun setSpeed(speed: Float) = update { it.copy(playbackSpeed = speed) }
 
   private fun <T> List<T>.after(value: T): T = this[(indexOf(value) + 1) % size]
 

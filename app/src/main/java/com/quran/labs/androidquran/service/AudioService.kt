@@ -781,7 +781,8 @@ class AudioService : Service(), Player.Listener {
           localAudioQueue.getCurrentPlaybackAyah(),
           localAudioRequest,
           state.asPlayingPlaybackStatus(),
-          currentWord
+          currentWord,
+          localAudioQueue.getRangePlayedTimes()
         )
       }
     }

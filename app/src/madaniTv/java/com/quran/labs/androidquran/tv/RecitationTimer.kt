@@ -75,6 +75,9 @@ class RecitationTimer @Inject constructor(
   private val playback get() = statusRepository.audioPlaybackFlow.value as? AudioStatus.Playback
   private var last: AudioStatus.Playback? = null
 
+  /** Someone memorizes a few verses, which the recitation has to stay within. The timer is off then. */
+  var hasRange = false
+
   /** The time is up, and the verse that's being recited is the last one. */
   private var isLastVerse = false
 
@@ -173,7 +176,7 @@ class RecitationTimer @Inject constructor(
       }
 
       // nothing else on the TV limits a recitation
-      request.enforceBounds -> send(request.copy(repeatInfo = repeatOf(request), enforceBounds = false))
+      request.enforceBounds && !hasRange -> send(request.copy(repeatInfo = repeatOf(request), enforceBounds = false))
 
       else -> repeat = 0
     }

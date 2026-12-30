@@ -79,7 +79,7 @@ private const val VERSE_MS = 300
 private const val LOADING_MS = 1_500L
 
 private val ButtonWidth = 80.dp
-private val ButtonGap = 28.dp
+internal val ButtonGap = 28.dp
 private val SafeHorizontal = 48.dp
 private val SafeBottom = 39.dp
 private val VerseTop = 27.dp
@@ -99,6 +99,10 @@ data class ListeningVerse(val verse: SuraAyah, val text: String, val translation
 
 /** One of the view's buttons. [value] shows under it while it isn't focused, and [isOn] colours it. */
 data class ListeningButton(val button: PanelButton, val isOn: Boolean = false, val value: String? = null)
+
+internal class ButtonColors(
+  val text: Color = TextColor, val on: Color = OnColor, val focus: Color = FocusedColor, val focusText: Color = FocusedTextColor
+)
 
 data class ListeningTexts(
   val title: String,
@@ -138,7 +142,7 @@ internal fun ListeningView(
           Label(texts.endSubtitle, 19, SecondaryTextColor, modifier = Modifier.padding(top = 10.dp))
         }
       } else {
-        Crossfade(verse, Modifier.align(Alignment.TopCenter), tween(VERSE_MS), label = "verse") {
+        Crossfade(verse, Modifier.align(Alignment.TopCenter).padding(top = VerseTop), tween(VERSE_MS), label = "verse") {
           if (it != null) Verse(it, verseFont) else Spacer(Modifier)
         }
       }
@@ -169,20 +173,25 @@ internal fun ListeningView(
         TimerList(listening, timerOptions)
       }
 
-      var isSlow by remember { mutableStateOf(false) }
-      LaunchedEffect(player is PlayerState.Loading) {
-        isSlow = false
-        if (player !is PlayerState.Loading) return@LaunchedEffect
-        // every verse can take a moment, which nobody has to know about
-        delay(LOADING_MS)
-        isSlow = true
-      }
-      val loading = (player as? PlayerState.Loading)?.takeIf { isSlow || it.percent != null }?.let {
-        it.percent?.let { percent -> stringResource(R.string.tv_downloading_percent, percent) }
-          ?: stringResource(CoreR.string.loading)
-      }
-      Message(message ?: loading, if (hasBar) 118.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
+      Message(message ?: loadingText(player), if (hasBar) 118.dp else 27.dp, Modifier.align(Alignment.BottomCenter))
     }
+  }
+}
+
+/** What the player is busy with, once it takes long enough to wonder about. */
+@Composable
+internal fun loadingText(player: PlayerState): String? {
+  var isSlow by remember { mutableStateOf(false) }
+  LaunchedEffect(player is PlayerState.Loading) {
+    isSlow = false
+    if (player !is PlayerState.Loading) return@LaunchedEffect
+    // every verse can take a moment, which nobody has to know about
+    delay(LOADING_MS)
+    isSlow = true
+  }
+  return (player as? PlayerState.Loading)?.takeIf { isSlow || it.percent != null }?.let {
+    it.percent?.let { percent -> stringResource(R.string.tv_downloading_percent, percent) }
+      ?: stringResource(CoreR.string.loading)
   }
 }
 
@@ -193,8 +202,8 @@ private fun offsetOf(tag: String, buttons: List<ListeningButton>): Dp {
 }
 
 @Composable
-private fun Verse(verse: ListeningVerse, font: FontFamily) {
-  Box(Modifier.padding(top = VerseTop).size(VerseWidth, VerseHeight), Alignment.Center) {
+internal fun Verse(verse: ListeningVerse, font: FontFamily, color: Color = TextColor, tag: String = "listening_verse") {
+  Box(Modifier.size(VerseWidth, VerseHeight), Alignment.Center) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val fit = remember(verse, font, density) {
@@ -205,7 +214,7 @@ private fun Verse(verse: ListeningVerse, font: FontFamily) {
       }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Text(verse.text, Modifier.width(VerseWidth).testTag("listening_verse"), style = verseStyle(fit.size, font))
+      Text(verse.text, Modifier.width(VerseWidth).testTag(tag), style = verseStyle(fit.size, font).copy(color = color))
       if (fit.translation != null) {
         Text(
           fit.translation,
@@ -295,7 +304,7 @@ private fun ButtonBar(
 }
 
 @Composable
-private fun LargeIconButton(item: ListeningButton, isOpen: Boolean, modifier: Modifier) {
+internal fun LargeIconButton(item: ListeningButton, isOpen: Boolean, modifier: Modifier, colors: ButtonColors = ButtonColors()) {
   val button = item.button
   var isFocused by remember { mutableStateOf(false) }
   Column(Modifier.width(ButtonWidth), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -307,7 +316,9 @@ private fun LargeIconButton(item: ListeningButton, isOpen: Boolean, modifier: Mo
       modifier = modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = button.label },
       padding = PaddingValues(0.dp),
       onFocus = { isFocused = it },
-      restingColor = if (item.isOn) OnColor else TextColor
+      restingColor = if (item.isOn) colors.on else colors.text,
+      focusedColor = colors.focus,
+      focusedTextColor = colors.focusText
     ) { color, scale ->
       Icon(button.icon.painter(), null, Modifier.size(30.dp).scale(scale), color)
     }
@@ -315,7 +326,7 @@ private fun LargeIconButton(item: ListeningButton, isOpen: Boolean, modifier: Mo
     if (name != null) {
       Label(
         name, if (isFocused) 17 else 16,
-        color = if (isFocused) TextColor else OnColor,
+        color = if (isFocused) colors.text else colors.on,
         modifier = Modifier
           .padding(top = 2.dp)
           .wrapContentSize(Alignment.TopCenter, unbounded = true)

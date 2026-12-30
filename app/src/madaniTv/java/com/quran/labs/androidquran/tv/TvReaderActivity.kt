@@ -137,6 +137,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   @Inject lateinit var player: TvPlayer
   @Inject lateinit var arabicText: UthmaniAyahTextSource
   @Inject lateinit var translationLoader: TranslationVerseLoader
+  @Inject lateinit var ayahPictures: AyahPictures
 
   override val pagerActivityComponent: PagerActivityComponent by lazy {
     (application as QuranApplication).applicationComponent
@@ -172,6 +173,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   /** The button of the bars that was pressed last, which they open on again. */
   private var lastButton: String? = null
+
+  /** The same for the menu of a verse. */
+  private var lastVerseButton: String? = null
   private var tafsir by mutableStateOf<InlineTranslationState?>(null)
 
   /** Whether the verses show with their translation or tafsir, and not as pages. */
@@ -192,6 +196,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private set
   private var listeningVerse by mutableStateOf<ListeningVerse?>(null)
   private var isListeningTranslated by mutableStateOf(false)
+
+  internal lateinit var memorize: TvMemorize
+    private set
+  internal var memorizeShown by mutableStateOf<MemorizeShown?>(null)
+    private set
 
   /** Goes up with each finished download, which can be the text of the verses. */
   private val downloads = MutableStateFlow(0)
@@ -241,9 +250,15 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     isNight = quranSettings.isNightMode
     recentPagePresenter.restoreSessionId(savedInstanceState?.getString(STATE_SESSION))
     lastButton = savedInstanceState?.getString(STATE_LAST_BUTTON)
+    lastVerseButton = savedInstanceState?.getString(STATE_LAST_VERSE_BUTTON)
 
     isListeningTranslated = prefs.getBoolean(PREF_LISTENING_TRANSLATION, false)
     listening = TvListening(lifecycleScope, player, { isDualPages }, ::isScreenReaderOn, ::onListeningChange)
+    memorize = TvMemorize(
+      lifecycleScope, player, prefs, quranInfo, ::isScreenReaderOn,
+      onEdge = { isFirst -> showMessage(getString(if (isFirst) R.string.tv_first_ayah else R.string.tv_last_ayah)) },
+      onOpenChange = ::onMemorizeChange
+    )
 
     setUpViews()
     onBackPressedDispatcher.addCallback(this) { onBack() }
@@ -259,6 +274,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       showPage(savedInstanceState.getInt(STATE_PAGE, 1), animate = false)
       savedInstanceState.getIntArray(STATE_VERSE)?.let { (sura, ayah) -> select(SuraAyah(sura, ayah)) }
       if (savedInstanceState.getBoolean(STATE_LISTENING)) listening.open()
+      savedInstanceState.getIntArray(STATE_MEMORIZE)?.let { (sura, ayah) -> memorize.reopen(SuraAyah(sura, ayah)) }
     }
 
     watchBookmarks()
@@ -270,6 +286,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     watchTranslations()
     startPlayer()
     startListening()
+    startMemorizing()
     lifecycleScope.launch { downloadVersePositionsIfNeeded() }
   }
 
@@ -341,6 +358,18 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           texts = listeningTexts(),
           buttons = listeningButtons(),
           timerOptions = TimerChoice.entries.map { TimerOption(it, timerName(it)) },
+          player = playerState,
+          message = message
+        )
+        val verse = memorizeShown?.verse?.verse ?: memorize.shown
+        MemorizeView(
+          memorize = memorize,
+          shown = memorizeShown,
+          verseFont = verseFont,
+          title = verse?.let { verseTitle(it, hasPrefix = false) }.orEmpty(),
+          subtitle = memorizeState(),
+          buttons = memorizeButtons(),
+          options = memorizeOptions(),
           player = playerState,
           message = message
         )
@@ -748,6 +777,134 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   }
   // endregion
 
+  // region Memorizing
+
+  private fun startMemorizing() {
+    memorize.start()
+    lifecycleScope.launch {
+      combine(snapshotFlow { memorize.shown.takeIf { memorize.isOpen } }, downloads) { verse, count -> verse to count }
+        .collectLatest { (verse, count) ->
+          if (verse == null) {
+            memorizeShown = null
+            ayahPictures.clear()
+            return@collectLatest
+          }
+          val found = ayahPictures.load(verse, isLineByLine, count)
+          memorizeShown = MemorizeShown(found, if (found.picture == null) loadVerse(verse, false) else null)
+          if (found.picture == null) {
+            downloadVerseTextIfNeeded()
+          } else if (!quranInfo.isLastOfSura(verse)) {
+            // it's there at once when it's asked for
+            ayahPictures.load(SuraAyah(verse.sura, verse.ayah + 1), isLineByLine, count)
+          }
+        }
+    }
+  }
+
+  private fun onMemorizeChange(isOpen: Boolean) {
+    closePanel()
+    message = null
+    viewPager.visibility = if (isOpen) View.INVISIBLE else View.VISIBLE
+    if (isOpen) {
+      clearSelection()
+      return
+    }
+    // back to the menu that it was opened from
+    val verse = memorize.verse ?: return
+    select(verse)
+    lifecycleScope.launch {
+      selectedLinesJob?.join()
+      if (selectedVerse == verse && panel is ReaderPanel.None) openVerseMenu(verse)
+    }
+  }
+
+  private fun memorizeState(): String = when {
+    memorize.isTurn -> getString(R.string.tv_memorize_turn)
+    memorize.isPaused -> getString(R.string.tv_memorize_paused)
+    memorize.options.times == MemorizeOptions.UNTIL_STOPPED -> getString(R.string.tv_memorize_listening)
+    else -> getString(
+      R.string.tv_memorize_listening_times,
+      QuranUtils.getLocalizedNumber(memorize.timesPlayed), QuranUtils.getLocalizedNumber(maxOf(memorize.options.times, memorize.timesPlayed))
+    )
+  }
+
+  /** In the order that they have on the screen. The one on the left points to the left. */
+  private fun memorizeButtons(): List<ListeningButton> {
+    fun large(tag: String, label: Int, icon: ImageVector, value: String? = null, onClick: () -> Unit) =
+      ListeningButton(button(tag, label, icon, onClick), value = value)
+    val times = memorize.options.times
+    val buttons = listOf(
+      if (memorize.isLastOfSura) {
+        large(TAG_MEMORIZE_NEXT, R.string.tv_memorize_from_start, QuranIcons.Repeat, onClick = memorize::next)
+      } else {
+        large(
+          TAG_MEMORIZE_NEXT, R.string.tv_memorize_next, if (isLeftNext) TvIcons.SkipLeft else TvIcons.SkipRight,
+          onClick = memorize::next
+        )
+      },
+      large(TAG_MEMORIZE_AGAIN, R.string.tv_memorize_again, TvIcons.Again, onClick = memorize::listenAgain),
+      if (memorize.isCovered) {
+        large(TAG_MEMORIZE_TEXT, R.string.tv_memorize_show_text, TvIcons.ShowText, onClick = memorize::toggleText)
+      } else {
+        large(TAG_MEMORIZE_TEXT, R.string.tv_memorize_hide_text, TvIcons.HideText, onClick = memorize::toggleText)
+      },
+      large(
+        TAG_MEMORIZE_OPTIONS, R.string.tv_memorize_options, TvIcons.Options,
+        value = if (times == MemorizeOptions.UNTIL_STOPPED) "\u221E" else "\u00D7${QuranUtils.getLocalizedNumber(times)}",
+        onClick = memorize::showOptions
+      ),
+      large(
+        TAG_MEMORIZE_PREVIOUS, R.string.tv_memorize_previous, if (isLeftNext) TvIcons.SkipRight else TvIcons.SkipLeft,
+        onClick = memorize::previous
+      )
+    )
+    return if (isLeftNext) buttons else buttons.reversed()
+  }
+
+  private fun memorizeOptions(): List<MemorizeOption> {
+    val options = memorize.options
+    fun option(tag: String, name: Int, value: String, changed: MemorizeOptions) =
+      MemorizeOption("memorize_option_$tag", getString(name), value) { memorize.change(changed) }
+    return listOf(
+      option(
+        "range", R.string.tv_memorize_range,
+        getString(
+          when (options.range) {
+            MemorizeRange.AYAH -> R.string.tv_memorize_range_ayah
+            MemorizeRange.LAST_TWO -> R.string.tv_memorize_range_two
+            MemorizeRange.FROM_START -> R.string.tv_memorize_range_all
+          }
+        ),
+        options.withNextRange()
+      ),
+      option(
+        "times", R.string.tv_memorize_times,
+        if (options.times == MemorizeOptions.UNTIL_STOPPED) {
+          getString(R.string.tv_memorize_until_stopped)
+        } else {
+          QuranUtils.getLocalizedNumber(options.times)
+        },
+        options.withNextTimes()
+      ),
+      option(
+        "text", R.string.tv_memorize_text,
+        getString(if (options.isTextHidden) R.string.tv_memorize_text_hidden else R.string.tv_memorize_text_shown),
+        options.copy(isTextHidden = !options.isTextHidden)
+      ),
+      option(
+        "page", R.string.tv_memorize_page,
+        getString(if (options.isWhite) R.string.tv_memorize_page_white else R.string.tv_memorize_page_dark),
+        options.copy(isWhite = !options.isWhite)
+      ),
+      option(
+        "speed", R.string.tv_memorize_speed,
+        getString(if (options.isSlow) R.string.tv_memorize_speed_slow else R.string.tv_memorize_speed_normal),
+        options.copy(isSlow = !options.isSlow)
+      )
+    )
+  }
+  // endregion
+
   // region Remote
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -755,7 +912,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     if (event.action == KeyEvent.ACTION_UP && usedKeys.remove(event.keyCode)) return true
     if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
 
-    val action = if (listening.isOpen) listening.actionFor(event.keyCode) else readerActionFor(
+    val action = if (listening.isOpen) {
+      listening.actionFor(event.keyCode)
+    } else if (memorize.isOpen) {
+      memorize.actionFor(event.keyCode, isLeftNext)
+    } else readerActionFor(
       event.keyCode,
       ReaderKeyState(
         isPanelOpen = panel !is ReaderPanel.None,
@@ -778,6 +939,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun perform(action: ReaderAction, isHeld: Boolean) {
     message = null
     if (listening.isOpen) return listening.perform(action)
+    if (memorize.isOpen) return memorize.perform(action)
     when (action) {
       ReaderAction.NEXT_PAGE -> turnPage(1, isHeld)
       ReaderAction.PREVIOUS_PAGE -> turnPage(-1, isHeld)
@@ -786,11 +948,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       ReaderAction.NEXT_SURA -> moveSura(1)
       ReaderAction.PREVIOUS_SURA -> moveSura(-1)
       ReaderAction.SHOW_CONTROLS -> openPanel(ReaderPanel.Controls)
-      ReaderAction.SHOW_VERSE_MENU -> selectedVerse?.takeUnless(::unfold)?.let {
-        val versePage = quranInfo.getPageFromSuraAyah(it.sura, it.ayah)
-        val subtitle = quranDisplayData.getPageSubtitle(this, versePage)
-        openPanel(ReaderPanel.VerseMenu(verseTitle(it), subtitle, isAtTop = isSelectionLow()))
-      }
+      ReaderAction.SHOW_VERSE_MENU -> selectedVerse?.takeUnless(::unfold)?.let(::openVerseMenu)
       ReaderAction.SCROLL_TAFSIR_DOWN -> tafsirScrolls.tryEmit(1)
       ReaderAction.SCROLL_TAFSIR_UP -> tafsirScrolls.tryEmit(-1)
       ReaderAction.SHOW_TAFSIR_LIST -> showTafsirList()
@@ -805,6 +963,12 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
+  private fun openVerseMenu(verse: SuraAyah) = openPanel(
+    ReaderPanel.VerseMenu(
+      verseTitle(verse), quranDisplayData.getPageSubtitle(this, pageOf(verse)), isAtTop = isSelectionLow(), focus = lastVerseButton
+    )
+  )
+
   /** Starting takes a moment, so the bars show that something is happening. */
   private fun pressPlay() {
     if (!player.isActive) {
@@ -817,6 +981,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun onBack() {
     when {
       listening.isOpen -> listening.onBack()
+      memorize.isOpen -> memorize.onBack()
       panel is ReaderPanel.Reciters -> openPanel(ReaderPanel.Controls, focus = TAG_RECITER)
       panel is ReaderPanel.Bookmarks -> closeBookmarks(panel as ReaderPanel.Bookmarks)
       panel !is ReaderPanel.None -> closePanel()
@@ -901,9 +1066,9 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun unfold(verse: SuraAyah): Boolean =
     isTranslation && listsShown().count { (it.adapter as? TranslationAdapter)?.unfold(verse) == true } > 0
 
-  private fun verseTitle(verse: SuraAyah): String = getString(
+  private fun verseTitle(verse: SuraAyah, hasPrefix: Boolean = true): String = getString(
     R.string.tv_verse_title,
-    quranDisplayData.getSuraName(this, verse.sura, true),
+    quranDisplayData.getSuraName(this, verse.sura, hasPrefix),
     QuranUtils.getLocalizedNumber(verse.sura),
     QuranUtils.getLocalizedNumber(verse.ayah)
   )
@@ -1120,8 +1285,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       button("button_favorite", R.string.tv_favorite, if (isFavorite) TvIcons.Star else TvIcons.StarBorder) {
         verse?.let(::toggleFavorite)
       }.copy(isOn = isFavorite)
-    }
-  )
+    },
+    button(TAG_MEMORIZE, R.string.tv_memorize, TvIcons.Memorize) { selectedVerse?.let(memorize::open) }
+  ).map { button ->
+    button.copy(onClick = {
+      lastVerseButton = button.tag
+      button.onClick()
+    })
+  }
 
   // region Bookmarks and favorites
 
@@ -1261,6 +1432,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private fun onUserActivity() {
     restartHideTimer()
     listening.restartHideTimer()
+    memorize.restartHideTimer()
     root.keepScreenOn = true
     screenOffJob?.cancel()
     // after this the TV's own screensaver takes over, so a still page doesn't mark the screen
@@ -1303,6 +1475,12 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     super.onPause()
   }
 
+  override fun onStop() {
+    // nobody can take their turn from another app
+    if (!isChangingConfigurations) memorize.pause()
+    super.onStop()
+  }
+
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putInt(STATE_PAGE, page)
     outState.putBoolean(STATE_TRANSLATION, isTranslation)
@@ -1310,8 +1488,10 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     outState.putBoolean(STATE_WAITING_FOR_TAFSIR, isWaitingForTafsir)
     outState.putBoolean(STATE_WAITING_FOR_LISTENING, isWaitingForListeningTranslation)
     outState.putBoolean(STATE_LISTENING, listening.isOpen)
+    memorize.verse?.takeIf { memorize.isOpen }?.let { outState.putIntArray(STATE_MEMORIZE, intArrayOf(it.sura, it.ayah)) }
     selectedVerse?.let { outState.putIntArray(STATE_VERSE, intArrayOf(it.sura, it.ayah)) }
     outState.putString(STATE_LAST_BUTTON, lastButton)
+    outState.putString(STATE_LAST_VERSE_BUTTON, lastVerseButton)
     outState.putString(STATE_SESSION, recentPagePresenter.sessionId)
     super.onSaveInstanceState(outState)
   }
@@ -1358,6 +1538,8 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     private const val STATE_WAITING_FOR_TAFSIR = "waitingForTafsir"
     private const val STATE_WAITING_FOR_LISTENING = "waitingForListeningTranslation"
     private const val STATE_LISTENING = "listening"
+    private const val STATE_MEMORIZE = "memorize"
+    private const val STATE_LAST_VERSE_BUTTON = "lastVerseButton"
     private const val PREF_LISTENING_TRANSLATION = "tvListeningTranslation"
     private const val PREF_GUIDE_SHOWN = "tvGuideShown"
     private const val POSITIONS_DOWNLOAD_KEY = "TV_VERSE_POSITIONS"

@@ -447,6 +447,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     open(page = 51)
     // recites verse by verse, so there's no file of timings to download first
     reader.qariManager.setCurrentQari(2)
+    // nor the places of the verses on the pages
+    installPositions()
     settle()
     press(KeyEvent.KEYCODE_DPAD_DOWN)
     press(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -630,7 +632,8 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     listOf(KeyEvent.KEYCODE_DPAD_DOWN to true, KeyEvent.KEYCODE_DPAD_UP to false).forEach { (key, isOnRight) ->
       press(key)
       press(KeyEvent.KEYCODE_DPAD_CENTER)
-      repeat(2) { press(forward) }
+      // the second time it opens on the button that was used last
+      if (isOnRight) repeat(2) { press(forward) }
       assertFocused("button_bookmark_verse")
       press(KeyEvent.KEYCODE_DPAD_CENTER)
       waitFor(500)
@@ -657,7 +660,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     choose("bookmark_ORANGE")
     assertThat(places()).containsExactly(null, null, verse).inOrder()
     assertFocused("button_bookmark_verse")
-    assertThat(isSelected("button_bookmark_verse")).isTrue()
+    waitUntil { isSelected("button_bookmark_verse") }
     assertFits()
   }
 
@@ -665,10 +668,12 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
   fun `favorites have no limit, and select again removes one`() {
     open(page = 49)
     forgetBookmarks()
-    val verses = List(4) {
+    val verses = List(4) { index ->
       press(KeyEvent.KEYCODE_DPAD_DOWN)
       press(KeyEvent.KEYCODE_DPAD_CENTER)
-      repeat(3) { press(forward) }
+      waitFor(500)
+      // the menu opens on the button that was used last
+      if (index == 0) repeat(3) { press(forward) }
       assertFocused("button_favorite")
       assertThat(isSelected("button_favorite")).isFalse()
       press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -684,7 +689,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     assertThat(favorites()).containsExactlyElementsIn(verses)
 
     press(KeyEvent.KEYCODE_DPAD_CENTER)
-    repeat(3) { press(forward) }
+    waitFor(500)
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitUntil { !isSelected("button_favorite") }
     assertThat(favorites()).containsExactlyElementsIn(verses.dropLast(1))
@@ -774,9 +779,16 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     val menu = bounds("verse_menu")
     assertThat(menu.left).isEqualTo(top.left)
     assertThat(menu.size).isEqualTo(top.size)
-    listOf("button_tafsir", "button_bookmark_verse", "button_favorite").forEach {
+    assertThat(shownName()).isEqualTo(reader.getString(R.string.tv_play_from_verse))
+    listOf(
+      "button_tafsir" to R.string.tv_verse_tafsir, "button_bookmark_verse" to R.string.tv_bookmark,
+      "button_favorite" to R.string.tv_favorite, "button_memorize" to R.string.tv_memorize
+    ).forEach { (tag, name) ->
       press(forward)
-      assertFocused(it)
+      waitFor(500)
+      assertFocused(tag)
+      // only that one says its name
+      assertThat(shownName()).isEqualTo(reader.getString(name))
     }
   }
 
@@ -790,7 +802,7 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
       press(KeyEvent.KEYCODE_DPAD_UP)
       press(KeyEvent.KEYCODE_DPAD_CENTER)
       assertFits()
-      press(forward)
+      assertFocused("button_tafsir")
       press(KeyEvent.KEYCODE_DPAD_CENTER)
       assertThat(reader.panel).isInstanceOf(ReaderPanel.Tafsir::class.java)
       assertFits()
@@ -934,6 +946,9 @@ abstract class TvReaderPanelsTest : TvReaderTestBase() {
     waitUntil { "Tafsir of " in texts() }
     waitFor(500)
   }
+
+  private fun shownName() = compose.onAllNodesWithTag("button_name", useUnmergedTree = true).fetchSemanticsNodes().single()
+    .config[SemanticsProperties.Text].joinToString("") { it.text }
 
   private fun texts() = textNodes().joinToString("\n") { it.words.orEmpty() }
 

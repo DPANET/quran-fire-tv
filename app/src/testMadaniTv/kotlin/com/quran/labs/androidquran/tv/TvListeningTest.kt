@@ -3,25 +3,15 @@ package com.quran.labs.androidquran.tv
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
-import android.database.sqlite.SQLiteDatabase
 import android.text.Layout
 import android.text.TextPaint
 import android.view.KeyEvent
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.core.content.IntentCompat
 import com.google.common.truth.Truth.assertThat
 import com.quran.data.model.SuraAyah
-import com.quran.labs.androidquran.common.audio.model.QariItem
-import com.quran.labs.androidquran.common.audio.model.playback.AudioPathInfo
-import com.quran.labs.androidquran.common.audio.model.playback.AudioRequest
 import com.quran.labs.androidquran.common.audio.model.playback.AudioStatus
 import com.quran.labs.androidquran.common.audio.model.playback.PlaybackStatus
-import com.quran.labs.androidquran.dao.audio.AudioPlaybackInfo
-import com.quran.labs.androidquran.presenter.audio.service.AudioQueue
 import com.quran.labs.androidquran.service.AudioService
 import com.quran.labs.androidquran.ui.PagerActivity
 import com.quran.labs.androidquran.ui.TranslationManagerActivity
@@ -31,7 +21,6 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 @Config(sdk = [30])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -46,16 +35,10 @@ class TvListeningArabicTest : TvListeningTest() {
   override val forward = KeyEvent.KEYCODE_DPAD_LEFT
 }
 
-/**
- * The listening view and its timer. The phone's service isn't there, so what it's sent is done here,
- * with the service's own queue deciding what comes after each verse.
- */
-abstract class TvListeningTest : TvReaderTestBase() {
-  abstract val forward: Int
-  private var queue: AudioQueue? = null
+/** The listening view and its timer. */
+abstract class TvListeningTest : TvRecitationTestBase() {
   private val listening get() = reader.listening
   private val timer get() = reader.player.timer
-  private val playback get() = reader.player.statusRepository.audioPlaybackFlow.value as? AudioStatus.Playback
 
   // region Opening and leaving
 
@@ -569,88 +552,13 @@ abstract class TvListeningTest : TvReaderTestBase() {
     assertThat(sentActions()).containsExactly(AudioService.ACTION_STOP)
   }
 
-  // region The service
-
   private fun listen(verse: SuraAyah, repeat: Int = 0, speed: Float = 1f) {
     open(page = pageFor(verse))
-    // recites verse by verse, so there's no file of timings to download first
-    reader.qariManager.setCurrentQari(2)
-    // nor the positions of the verses on the pages
-    val positions = reader.quranFileUtils.let { File(it.quranAyahDatabaseDirectory, it.ayaPositionFileUrl.substringAfterLast("/").replace(".zip", ".db")) }
-    positions.parentFile?.mkdirs()
-    positions.createNewFile()
-    settle()
+    prepareReciter()
     recite(verse, repeat, speed)
     listening.open()
     settle()
   }
-
-  private fun pageFor(verse: SuraAyah) = when (verse.sura) {
-    114 -> 603
-    else -> 49
-  }
-
-  private fun recite(verse: SuraAyah, repeat: Int = 0, speed: Float = 1f) {
-    val request = AudioRequest(
-      verse, SuraAyah(verse.sura, 286), QariItem.fromQari(reader, reader.qariManager.currentQari()),
-      repeat, 0, false, speed, true, AudioPathInfo("", "", null, listOf("mp3"))
-    )
-    start(request)
-    sentActions()
-    waitFor(500)
-  }
-
-  private fun start(request: AudioRequest) {
-    queue = AudioQueue(reader.quranInfo, request, AudioPlaybackInfo(request.start))
-    setStatus(AudioStatus.Playback(request.start, request, PlaybackStatus.PLAYING))
-  }
-
-  private fun setStatus(status: AudioStatus) {
-    reader.player.statusRepository.updateAyahPlayback(status)
-    settle()
-  }
-
-  /** The reciter gets to the end of the verse. */
-  private fun verseEnds() {
-    serve()
-    val status = playback!!
-    val queue = queue!!
-    if (queue.playNextAyah()) {
-      setStatus(status.copy(currentAyah = queue.getCurrentPlaybackAyah()))
-    } else {
-      setStatus(AudioStatus.Stopped)
-    }
-    serve()
-  }
-
-  /** Does what the service was asked for. */
-  private fun serve() {
-    settle()
-    while (true) {
-      val intent = shadowOf(context).nextStartedService ?: break
-      if (intent.component?.className != AudioService::class.java.name) continue
-      val request = IntentCompat.getParcelableExtra(intent, AudioService.EXTRA_PLAY_INFO, AudioRequest::class.java)
-      val status = playback
-      when (intent.action) {
-        AudioService.ACTION_PLAYBACK ->
-          if (request != null) start(request) else setStatus(status!!.copy(playbackStatus = PlaybackStatus.PLAYING))
-        AudioService.ACTION_PAUSE -> setStatus(status!!.copy(playbackStatus = PlaybackStatus.PAUSED))
-        AudioService.ACTION_STOP -> setStatus(AudioStatus.Stopped)
-        AudioService.ACTION_UPDATE_SETTINGS -> {
-          queue = queue!!.withUpdatedAudioRequest(request!!)
-          setStatus(status!!.copy(audioRequest = request))
-        }
-        AudioService.ACTION_SKIP -> {
-          queue!!.playNextAyah(true)
-          setStatus(status!!.copy(currentAyah = queue!!.getCurrentPlaybackAyah()))
-        }
-      }
-    }
-  }
-
-  private fun sentActions(): List<String?> = generateSequence { shadowOf(context).nextStartedService }
-    .filter { it.component?.className == AudioService::class.java.name }.map { it.action }.toList()
-  // endregion
 
   private fun openTimer() {
     press(KeyEvent.KEYCODE_DPAD_UP)
@@ -658,36 +566,6 @@ abstract class TvListeningTest : TvReaderTestBase() {
     press(KeyEvent.KEYCODE_DPAD_CENTER)
     waitFor(300)
     assertThat(listening.panel).isEqualTo(ListeningPanel.TIMER)
-  }
-
-  /** The text of the book, in the file that the app downloads it to. */
-  private fun installVerses(vararg verses: Pair<SuraAyah, String>) {
-    open(page = 1)
-    val files = reader.quranFileUtils
-    val file = File(files.getQuranDatabaseDirectory().apply { mkdirs() }, "quran.ar.uthmani.v2.db")
-    controller.close()
-    file.delete()
-    SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->
-      database.execSQL("create table arabic_text(sura integer, ayah integer, text text)")
-      verses.forEach { (verse, text) ->
-        database.execSQL("insert into arabic_text values(?, ?, ?)", arrayOf<Any>(verse.sura, verse.ayah, text))
-      }
-    }
-  }
-
-  private fun number(value: Int) = com.quran.labs.androidquran.util.QuranUtils.getLocalizedNumber(value)
-
-  private fun textOf(tag: String): String? = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
-    .lastOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
-
-  private fun tags() = compose.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes()
-    .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
-
-  private fun bounds(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-
-  private fun assertFocused(tag: String) {
-    val focused = compose.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.TestTag) }
-    assertThat(focused).containsExactly(tag)
   }
 
   private companion object {

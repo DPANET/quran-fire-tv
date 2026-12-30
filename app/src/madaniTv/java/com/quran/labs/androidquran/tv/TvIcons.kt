@@ -62,6 +62,56 @@ object TvIcons {
     )
   }
 
+  val Memorize by lazy {
+    icon(
+      "Memorize",
+      "M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z"
+    )
+  }
+  val SkipLeft by lazy {
+    icon(
+      "SkipLeft",
+      "M6 6h2v12H6zm3.5 6l8.5 6V6z"
+    )
+  }
+  val SkipRight by lazy {
+    icon(
+      "SkipRight",
+      "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"
+    )
+  }
+  val Options by lazy {
+    icon(
+      "Options",
+      "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm" +
+        "-6-4h2V7h4V5h-4V3h-2v6z"
+    )
+  }
+  val Again by lazy {
+    icon(
+      "Again",
+      "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8" +
+        "-8-8z"
+    )
+  }
+  val ShowText by lazy {
+    icon(
+      "ShowText",
+      "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12" +
+        " 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.3" +
+        "4 3-3-1.34-3-3-3z"
+    )
+  }
+  val HideText by lazy {
+    icon(
+      "HideText",
+      "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39" +
+        "-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.0" +
+        "8 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3." +
+        "27 3 2 4.27z"
+    )
+  }
+
   private fun icon(name: String, path: String, isEvenOdd: Boolean = false): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
       .addPath(

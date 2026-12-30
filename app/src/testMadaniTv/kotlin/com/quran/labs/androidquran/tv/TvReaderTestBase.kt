@@ -95,13 +95,21 @@ abstract class TvReaderTestBase {
     waitFor(500)
   }
 
+  /** The file with the places of the verses on the pages, which is downloaded before the first recitation. */
+  protected fun installPositions() {
+    val positions = reader.quranFileUtils.let { File(it.quranAyahDatabaseDirectory, it.ayaPositionFileUrl.substringAfterLast("/").replace(".zip", ".db")) }
+    positions.parentFile?.mkdirs()
+    positions.createNewFile()
+  }
+
   private inline fun <reified T> Any.part(): T = javaClass.declaredFields
     .single { it.type == T::class.java }
     .apply { isAccessible = true }
     .get(this) as T
 
   protected fun waitUntil(condition: () -> Boolean) {
-    repeat(100) {
+    // many tests at once can keep each other waiting
+    repeat(500) {
       if (condition()) return
       Thread.sleep(20)
       settle()

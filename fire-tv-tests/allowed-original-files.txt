@@ -1,6 +1,7 @@
 # Original files that the TV version may change. Keep this short: each one can conflict on an update.
 README.md
 app/build.gradle.kts
+app/src/main/java/com/quran/labs/androidquran/presenter/audio/service/AudioQueue.kt
 app/src/main/java/com/quran/labs/androidquran/service/AudioService.kt
 app/src/main/java/com/quran/labs/androidquran/ui/PagerActivity.kt
 app/src/main/java/com/quran/labs/androidquran/ui/fragment/QuranPageFragment.kt
@@ -10,3 +11,4 @@ app/src/main/java/com/quran/labs/androidquran/ui/translation/TranslationAdapter.
 app/src/main/java/com/quran/labs/androidquran/ui/util/ToastCompat.kt
 common/mapper/imlaei/src/main/kotlin/com/quran/mobile/mapper/imlaei/data/ImlaeiUthmaniDatabaseProvider.kt
 common/audio/catalogs/hafs.json
+common/audio/src/main/java/com/quran/labs/androidquran/common/audio/model/playback/AudioStatus.kt

@@ -111,3 +111,39 @@ fun listeningActionFor(keyCode: Int, hasButtons: Boolean, isEnded: Boolean): Rea
 
   else -> readerActionFor(keyCode, ReaderKeyState(isPanelOpen = hasButtons, isRecitationOn = !isEnded))
 }
+
+/**
+ * The same for the memorize view. Its arrows go through the verses the way that pages turn, until
+ * there are buttons to go through. On the listener's own turn there always are.
+ */
+fun memorizeActionFor(keyCode: Int, panel: MemorizePanel, isTurn: Boolean, isLeftNext: Boolean): ReaderAction? {
+  val hasButtons = panel != MemorizePanel.NONE
+  return when (keyCode) {
+    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+      if (hasButtons) null else ReaderAction.PLAY_OR_PAUSE
+
+    KeyEvent.KEYCODE_DPAD_UP -> if (hasButtons) null else ReaderAction.SHOW_CONTROLS
+    KeyEvent.KEYCODE_DPAD_DOWN -> when {
+      !hasButtons -> ReaderAction.SHOW_CONTROLS
+      panel == MemorizePanel.BUTTONS && !isTurn -> ReaderAction.CLOSE_PANEL
+      else -> null
+    }
+
+    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+      hasButtons -> null
+      (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) == isLeftNext -> ReaderAction.NEXT_RECITED_VERSE
+      else -> ReaderAction.PREVIOUS_RECITED_VERSE
+    }
+
+    KeyEvent.KEYCODE_MENU -> when {
+      !hasButtons -> ReaderAction.SHOW_CONTROLS
+      panel == MemorizePanel.BUTTONS && !isTurn -> ReaderAction.CLOSE_PANEL
+      else -> ReaderAction.IGNORE
+    }
+
+    KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP,
+    KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> ReaderAction.IGNORE
+
+    else -> readerActionFor(keyCode, ReaderKeyState(isPanelOpen = hasButtons, isRecitationOn = true))
+  }
+}
