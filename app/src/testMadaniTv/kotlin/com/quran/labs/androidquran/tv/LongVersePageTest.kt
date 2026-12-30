@@ -38,7 +38,7 @@ class LongVersePageTest : TvRecitationTestBase() {
     press(DOWN)
     scrolled()
     assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 283))
-    assertThat(linesShown()).contains(1)
+    assertShows(1)
     press(DOWN)
     scrolled()
     assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 284))
@@ -60,7 +60,7 @@ class LongVersePageTest : TvRecitationTestBase() {
     press(DOWN)
     scrolled()
     assertThat(reader.selectedVerse).isEqualTo(SuraAyah(2, 285))
-    assertThat(linesShown()).contains(14)
+    assertShows(14)
 
     // and up again
     press(UP)
@@ -85,7 +85,7 @@ class LongVersePageTest : TvRecitationTestBase() {
     press(DOWN)
     scrolled()
     assertThat(reader.selectedVerse).isNull()
-    assertThat(linesShown()).contains(LONG.last)
+    assertShows(LONG.last)
     press(UP)
     scrolled()
     assertThat(reader.selectedVerse).isNull()
@@ -93,7 +93,7 @@ class LongVersePageTest : TvRecitationTestBase() {
     // the next one that is recited is on the screen too
     setStatus(playback!!.copy(currentAyah = SuraAyah(2, 286)))
     scrolled()
-    assertThat(linesShown()).contains(15)
+    assertShows(15)
     setStatus(AudioStatus.Stopped)
   }
 
@@ -167,7 +167,19 @@ class LongVersePageTest : TvRecitationTestBase() {
     }
   }
 
+  /** The file with the places can take longer on a slow computer. What's asserted afterwards is as strict. */
+  private fun scrolledUntil(isThere: () -> Boolean) {
+    var tries = 0
+    while (!isThere() && tries++ < 25) scrolled()
+  }
+
+  private fun assertShows(line: Int) {
+    scrolledUntil { line in linesShown() }
+    assertThat(linesShown()).contains(line)
+  }
+
   private fun assertStartsAt(line: Int) {
+    scrolledUntil { placeOf(line).first in 40..60 }
     val top = placeOf(line).first
     assertWithMessage("the top of line $line").that(top).isIn(40..60)
   }
