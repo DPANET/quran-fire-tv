@@ -437,7 +437,7 @@
       "id": 2013,
       "nameResource": "qari_tv_juhany",
       "url": "https://everyayah.com/data/Abdullaah_3awwaad_Al-Juhaynee_128kbps/",
-      "opusUrl": "https://cdn.mp3quran.net/audio/abdullah-juhani/r1/",
+      "opusUrl": null,
       "path": "everyayah_juhany",
       "hasGaplessAlternative": true,
       "db": null
@@ -455,7 +455,7 @@
       "id": 2020,
       "nameResource": "qari_tv_qasim",
       "url": "https://everyayah.com/data/Muhsin_Al_Qasim_192kbps/",
-      "opusUrl": "https://cdn.mp3quran.net/audio/abdulmohsen-qasim/r1/",
+      "opusUrl": null,
       "path": "everyayah_qasim",
       "hasGaplessAlternative": true,
       "db": null

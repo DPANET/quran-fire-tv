@@ -128,8 +128,17 @@ class TvMemorize(
     private set
   private var isRevealed by mutableStateOf(false)
 
+  /** What the reciter was asked for the last time, which stays the same while the list of options is open. */
+  private var asked by mutableStateOf(options)
+  private val isAskedForMore: Boolean get() = asked.range != options.range || asked.times != options.times
+
   /** The verse is recited from memory, so only its number shows. */
   val isCovered: Boolean get() = isTurn && options.isTextHidden && !isRevealed
+
+  /** How often they hear it, and which verses if these are more than the one to memorize. */
+  val times: Int get() = asked.times
+  val rangeHeard: MemorizeRange?
+    get() = asked.range.takeIf { !isTurn && verse?.let { verse -> firstOf(verse, it) != verse } == true }
   val isLastOfSura: Boolean get() = verse?.let(quranInfo::isLastOfSura) == true
 
   /** Whether the reciter has begun since the last time that they were asked to. */
@@ -142,7 +151,7 @@ class TvMemorize(
     scope.launch {
       player.verse.collect { recited ->
         val last = verse ?: return@collect
-        if (isOpen && !isTurn && recited >= firstOf(last) && recited <= last) shown = recited
+        if (isOpen && !isTurn && recited >= firstOf(last, asked.range) && recited <= last) shown = recited
       }
     }
     scope.launch { player.timesPlayed.collect { if (isOpen) timesPlayed = it } }
@@ -182,6 +191,7 @@ class TvMemorize(
     isOpen = true
     this.began = began
     this.verse = verse
+    asked = options
     shown = verse
     onOpenChange(true)
     if (player.isActive) hasStarted = true else startTurn()
@@ -201,7 +211,11 @@ class TvMemorize(
 
   fun onBack() {
     when {
-      panel == MemorizePanel.OPTIONS -> showButtons(TAG_MEMORIZE_OPTIONS)
+      panel == MemorizePanel.OPTIONS -> {
+        // begins again with what was chosen, or when they carry on
+        if (isAskedForMore && !isTurn && !isPaused) listenAgain()
+        showButtons(TAG_MEMORIZE_OPTIONS)
+      }
       panel == MemorizePanel.BUTTONS -> hideButtons()
       else -> close()
     }
@@ -256,7 +270,7 @@ class TvMemorize(
     val isSpeedChange = changed.isSlow != options.isSlow
     options = changed
     changed.save(prefs)
-    // the rest counts from the next time that the reciter begins
+    // the rest counts when the list is closed
     if (isSpeedChange && player.isActive) player.setSpeed(changed.speed)
   }
 
@@ -289,7 +303,8 @@ class TvMemorize(
     startJob?.cancel()
     hideButtons()
     if (began.let { it == null || it.sura != verse.sura || it > verse }) began = verse
-    val first = firstOf(verse)
+    asked = options
+    val first = firstOf(verse, options.range)
     this.verse = verse
     shown = first
     isTurn = false
@@ -304,7 +319,7 @@ class TvMemorize(
     }
   }
 
-  private fun firstOf(verse: SuraAyah): SuraAyah = when (options.range) {
+  private fun firstOf(verse: SuraAyah, range: MemorizeRange): SuraAyah = when (range) {
     MemorizeRange.AYAH -> verse
     MemorizeRange.LAST_TWO -> SuraAyah(verse.sura, (verse.ayah - 1).coerceAtLeast(1))
     MemorizeRange.FROM_START -> began ?: verse
@@ -338,6 +353,7 @@ class TvMemorize(
       // there would be no other way to end it
       options.times == MemorizeOptions.UNTIL_STOPPED && !isPaused -> startTurn()
       player.isPlaying -> player.pause()
+      isAskedForMore -> listenAgain()
       player.isActive -> player.resume()
     }
   }

@@ -117,6 +117,7 @@ internal fun MemorizeView(
   shown: MemorizeShown?,
   verseFont: FontFamily,
   title: String,
+  range: String?,
   subtitle: String,
   buttons: List<ListeningButton>,
   options: List<MemorizeOption>,
@@ -141,6 +142,7 @@ internal fun MemorizeView(
 
       Column(Modifier.align(Alignment.BottomStart).padding(start = SafeHorizontal, bottom = 39.dp).width(230.dp)) {
         Label(title, 19, colors.text, FontWeight.Medium, Modifier.testTag("memorize_title"))
+        range?.let { Label(it, 16, colors.text, modifier = Modifier.testTag("memorize_range")) }
         Label(subtitle, 16, colors.accent, modifier = Modifier.testTag("memorize_state"))
       }
       shown?.verse?.takeIf { it.lines.isNotEmpty() }?.let {

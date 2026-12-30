@@ -63,6 +63,20 @@ class AyahCutTest {
   }
 
   @Test
+  fun `a sign that reaches a little into the place of the number beside it stays whole`() {
+    val rows = listOf("......####......", "..###.#..#.####.", "..###.#..#.####.", "......####......", "................", "..#####.........")
+    val space = List(6) { "................" }
+    val page = page(*(rows + space + "..############.." + space).toTypedArray())
+    val cut = cut(
+      page, word(InkOwner.BEFORE, 1, 6, 0, 16, 12), word(InkOwner.BEFORE, 1, 11, 0, 16, 12),
+      word(InkOwner.AYAH, 1, 0, 0, 4, 12), word(InkOwner.AYAH, 1, 4, 0, 6, 12),
+      word(InkOwner.HIDDEN, 2, 0, 12, 16, 19), word(InkOwner.HIDDEN, 2, 0, 12, 15, 19)
+    )
+    assertThat(cut?.ayah.drawn()).containsExactly("###..", "###..", ".....", ".....", "#####").inOrder()
+    assertThat(cut?.before.drawn()).containsExactly("####.....", "#..#.####", "#..#.####", "####.....").inOrder()
+  }
+
+  @Test
   fun `only places of whole lines aren't enough for a page`() {
     val page = page("####", "....", "####")
     assertThat(cut(page, word(InkOwner.HIDDEN, 1, 0, 0, 4, 1), word(InkOwner.AYAH, 2, 0, 2, 4, 3))).isNull()

@@ -624,23 +624,25 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   }
 
   @Test
-  fun `slow counts at once, and the number of times from the next verse`() {
+  fun `slow counts at once, and the rest when the list is closed`() {
     memorize(SuraAyah(2, 284))
     press(UP)
     openOptions()
     press(DOWN)
     press(OK)
     assertThat(sentActions()).isEmpty()
+    assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(1)))
     repeat(3) { press(DOWN) }
     press(OK)
     serve()
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
     assertThat(request.rangeRepeatInfo).isEqualTo(0)
-    press(KeyEvent.KEYCODE_MEDIA_NEXT)
+    back()
     serve()
-    assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
+    assertThat(request.start).isEqualTo(SuraAyah(2, 284))
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
     assertThat(request.rangeRepeatInfo).isEqualTo(1)
+    assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(2)))
   }
   // endregion
 

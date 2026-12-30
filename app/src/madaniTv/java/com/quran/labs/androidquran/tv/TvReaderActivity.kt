@@ -406,6 +406,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
           shown = memorizeShown,
           verseFont = verseFont,
           title = verse?.let { verseTitle(it, hasPrefix = false) }.orEmpty(),
+          range = memorize.rangeHeard?.let { getString(nameOf(it)) },
           subtitle = memorizeState(),
           buttons = memorizeButtons(),
           options = memorizeOptions(),
@@ -890,13 +891,19 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     }
   }
 
+  private fun nameOf(range: MemorizeRange): Int = when (range) {
+    MemorizeRange.AYAH -> R.string.tv_memorize_range_ayah
+    MemorizeRange.LAST_TWO -> R.string.tv_memorize_range_two
+    MemorizeRange.FROM_START -> R.string.tv_memorize_range_all
+  }
+
   private fun memorizeState(): String = when {
     memorize.isTurn -> getString(R.string.tv_memorize_turn)
     memorize.isPaused -> getString(R.string.tv_memorize_paused)
-    memorize.options.times == MemorizeOptions.UNTIL_STOPPED -> getString(R.string.tv_memorize_listening)
+    memorize.times == MemorizeOptions.UNTIL_STOPPED -> getString(R.string.tv_memorize_listening)
     else -> getString(
       R.string.tv_memorize_listening_times,
-      QuranUtils.getLocalizedNumber(memorize.timesPlayed), QuranUtils.getLocalizedNumber(maxOf(memorize.options.times, memorize.timesPlayed))
+      QuranUtils.getLocalizedNumber(memorize.timesPlayed), QuranUtils.getLocalizedNumber(maxOf(memorize.times, memorize.timesPlayed))
     )
   }
 
@@ -946,13 +953,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
     return listOf(
       option(
         "range", R.string.tv_memorize_range,
-        getString(
-          when (options.range) {
-            MemorizeRange.AYAH -> R.string.tv_memorize_range_ayah
-            MemorizeRange.LAST_TWO -> R.string.tv_memorize_range_two
-            MemorizeRange.FROM_START -> R.string.tv_memorize_range_all
-          }
-        ),
+        getString(nameOf(options.range)),
         options.withNextRange()
       ),
       option(

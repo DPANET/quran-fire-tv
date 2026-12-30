@@ -57,6 +57,13 @@ internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<Ink
     }
   }
 
+  // the strip that a piece is in, with hardly any of it in those of others
+  fun mostlyIn(piece: Int): Int? {
+    val most = strips.indices.maxBy { inside[it][piece] }
+    val others = strips.indices.filter { strips[it].first().owner != strips[most].first().owner }
+    return most.takeIf { inside[most][piece] > 0 && others.all { inside[it][piece] < inside[most][piece] * HARDLY } }
+  }
+
   // which strip each piece goes to: one of them, none, or a different one for each of its rows
   val strip = IntArray(runs.count) { NOWHERE }
   val unclear = mutableMapOf<Int, List<Int>>()
@@ -75,6 +82,9 @@ internal fun cutAyah(pixels: IntArray, width: Int, height: Int, places: List<Ink
       closest.map { strips[it].first().owner }.distinct().size == 1 -> strip[piece] = closest.first()
       closest.size > 1 -> unclear[piece] = closest
       isOneLine -> strip[piece] = strips.indices.maxBy { inside[it][piece] }
+      // a sign that reaches a little out of its place, such as towards the number beside it
+      max(right[piece] - left[piece], bottom[piece] - top[piece]) < lineHeight * SIGN && mostlyIn(piece) != null ->
+        strip[piece] = checkNotNull(mostlyIn(piece))
       // the letters of two words that touch
       strips.indices.any { inside[it][piece] > 0 } -> strip[piece] = SPLIT
       else -> strips.indices.minBy { strips[it].distanceTo(x, y) }
@@ -155,6 +165,10 @@ private const val SPLIT = -2
 
 /** Leaves room for places that are given in whole pixels. */
 private const val ALL = 0.97f
+
+/** The size of a sign as a part of a line's height, and how much of one can be in the place of another verse. */
+private const val SIGN = 0.6f
+private const val HARDLY = 0.3f
 
 /** How far a sign can be from its letters, as a part of a line's height, and how much farther others have to be. */
 private const val REACH = 0.4f
