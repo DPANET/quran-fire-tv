@@ -909,32 +909,33 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   /** In the order that they have on the screen. The one on the left points to the left. */
   private fun memorizeButtons(): List<ListeningButton> {
-    fun large(tag: String, label: Int, icon: ImageVector, value: String? = null, onClick: () -> Unit) =
+    fun large(tag: String, label: String, icon: ImageVector, value: String? = null, onClick: () -> Unit) =
       ListeningButton(
-        button(tag, label, icon) {
+        PanelButton(tag, label, PanelIcon.Vector(icon)) {
           memorize.lastButton = tag
           onClick()
         },
         value = value
       )
     val times = memorize.options.times
+    val isTextHidden = memorize.options.isTextHidden
+    val text = getString(if (isTextHidden) R.string.tv_memorize_text_hidden else R.string.tv_memorize_text_shown)
     val buttons = listOf(
       if (memorize.isLastOfSura) {
-        large(TAG_MEMORIZE_NEXT, R.string.tv_memorize_from_start, QuranIcons.Repeat, onClick = memorize::next)
+        large(TAG_MEMORIZE_NEXT, getString(R.string.tv_memorize_from_start), QuranIcons.Repeat, onClick = memorize::next)
       } else {
         large(
-          TAG_MEMORIZE_NEXT, R.string.tv_memorize_next, if (isLeftNext) TvIcons.SkipLeft else TvIcons.SkipRight,
+          TAG_MEMORIZE_NEXT, getString(R.string.tv_memorize_next), if (isLeftNext) TvIcons.SkipLeft else TvIcons.SkipRight,
           onClick = memorize::next
         )
       },
-      large(TAG_MEMORIZE_AGAIN, R.string.tv_memorize_again, TvIcons.Again, onClick = memorize::listenAgain),
-      if (memorize.isCovered) {
-        large(TAG_MEMORIZE_TEXT, R.string.tv_memorize_show_text, TvIcons.ShowText, onClick = memorize::toggleText)
-      } else {
-        large(TAG_MEMORIZE_TEXT, R.string.tv_memorize_hide_text, TvIcons.HideText, onClick = memorize::toggleText)
-      },
+      large(TAG_MEMORIZE_AGAIN, getString(R.string.tv_memorize_again), TvIcons.Again, onClick = memorize::listenAgain),
       large(
-        TAG_MEMORIZE_OPTIONS, R.string.tv_memorize_options, TvIcons.Options,
+        TAG_MEMORIZE_TEXT, getString(R.string.tv_memorize_text, text),
+        if (isTextHidden) TvIcons.HideText else TvIcons.ShowText, value = text, onClick = memorize::toggleText
+      ),
+      large(
+        TAG_MEMORIZE_OPTIONS, getString(R.string.tv_memorize_options), TvIcons.Options,
         value = when (times) {
           MemorizeOptions.OFF -> getString(R.string.tv_memorize_reciter_off)
           MemorizeOptions.UNTIL_STOPPED -> "\u221E"
@@ -943,7 +944,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
         onClick = memorize::showOptions
       ),
       large(
-        TAG_MEMORIZE_PREVIOUS, R.string.tv_memorize_previous, if (isLeftNext) TvIcons.SkipRight else TvIcons.SkipLeft,
+        TAG_MEMORIZE_PREVIOUS, getString(R.string.tv_memorize_previous), if (isLeftNext) TvIcons.SkipRight else TvIcons.SkipLeft,
         onClick = memorize::previous
       )
     )
@@ -966,10 +967,6 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
         }
       ) { options.withNextTimes(it) },
       option("range", R.string.tv_memorize_range, getString(nameOf(options.range))) { options.withNextRange(it) },
-      option(
-        "text", R.string.tv_memorize_text,
-        getString(if (options.isTextHidden) R.string.tv_memorize_text_hidden else R.string.tv_memorize_text_shown)
-      ) { options.copy(isTextHidden = !options.isTextHidden) },
       option(
         "page", R.string.tv_memorize_page,
         getString(if (options.isWhite) R.string.tv_memorize_page_white else R.string.tv_memorize_page_dark)

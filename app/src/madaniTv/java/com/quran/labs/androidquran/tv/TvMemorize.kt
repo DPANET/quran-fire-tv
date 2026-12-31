@@ -19,7 +19,7 @@ enum class MemorizePanel { NONE, BUTTONS, OPTIONS }
 /** What the reciter reads before it's the listener's turn. [FROM_START] is from the verse that they began at. */
 enum class MemorizeRange { AYAH, LAST_TWO, FROM_START }
 
-/** What's chosen in the list of options, which stays that way. [times] is how often the reciter reads, if at all. */
+/** What's chosen in the list of options and with the button for the text, which stays that way. [times] is how often the reciter reads, if at all. */
 data class MemorizeOptions(
   val range: MemorizeRange = MemorizeRange.AYAH,
   val times: Int = 1,
@@ -270,15 +270,8 @@ class TvMemorize(
     if (options.isReciterOff) startTurn() else listenAgain()
   }
 
-  /** Showing it is only for this verse, and hiding it for the next ones too. */
-  fun toggleText() {
-    if (isCovered) {
-      isRevealed = true
-    } else {
-      isRevealed = false
-      change(options.copy(isTextHidden = true))
-    }
-  }
+  /** For this verse and the next ones, while a look at only this one is what carrying on is for. */
+  fun toggleText() = change(options.copy(isTextHidden = !options.isTextHidden))
 
   fun showOptions() {
     panel = MemorizePanel.OPTIONS
@@ -380,7 +373,7 @@ class TvMemorize(
     }
   }
 
-  private fun showButtons(focus: String = lastButton ?: if (isCovered) TAG_MEMORIZE_TEXT else TAG_MEMORIZE_NEXT) {
+  private fun showButtons(focus: String = lastButton ?: TAG_MEMORIZE_NEXT) {
     firstFocus = focus
     panel = MemorizePanel.BUTTONS
     focusRequests++

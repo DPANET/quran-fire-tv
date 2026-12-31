@@ -386,35 +386,58 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
   }
 
   @Test
-  fun `a hidden verse shows only its number, and stays hidden for the next ones`() {
+  fun `the button for the text hides and shows it for the next verses too, and always says which`() {
     installVerses(SuraAyah(2, 284) to "first words", SuraAyah(2, 285) to "second words")
     memorize(SuraAyah(2, 284))
     waitUntil { textOf(TEXT)?.startsWith("first") == true }
-    finishListening()
+    // it stays while the reciter reads
     showButtons()
-    press(RIGHT)
-    press(RIGHT)
+    repeat(2) { press(RIGHT) }
+    assertTextButton(R.string.tv_memorize_text_shown)
     press(OK)
-    assertFocused(TAG_MEMORIZE_TEXT)
+    assertTextButton(R.string.tv_memorize_text_hidden)
+    assertThat(textOf(TEXT)).startsWith("first words")
+    finishListening()
     assertThat(textOf(TEXT)).isEqualTo(284.toVerseMark())
-    // a look, and it's still there for this one only
+    // a look is only at this one, and the button doesn't change
+    back()
     press(OK)
     assertThat(textOf(TEXT)).startsWith("first words")
-    assertFocused(TAG_MEMORIZE_TEXT)
-    press(LEFT)
-    press(LEFT)
+    showButtons(TAG_MEMORIZE_TEXT)
+    assertTextButton(R.string.tv_memorize_text_hidden)
+    back()
     press(OK)
     serve()
-    waitFor(1_000)
     waitUntil { textOf(TEXT)?.startsWith("second") == true }
     finishListening()
     assertThat(textOf(TEXT)).isEqualTo(285.toVerseMark())
-    press(UP)
-    assertFocused(TAG_MEMORIZE_NEXT)
+    // shown again, and it stays that way
+    showButtons(TAG_MEMORIZE_TEXT)
+    press(OK)
+    assertTextButton(R.string.tv_memorize_text_shown)
+    assertThat(textOf(TEXT)).startsWith("second words")
+    back()
     press(RIGHT)
-    press(RIGHT)
-    assertThat(textOf("listening_button_name")).isEqualTo(reader.getString(R.string.tv_memorize_show_text))
+    serve()
+    waitUntil { textOf(TEXT)?.startsWith("first") == true }
+    finishListening()
+    assertThat(textOf(TEXT)).startsWith("first words")
+    assertThat(memorize.options.isTextHidden).isFalse()
   }
+
+  private fun assertTextButton(value: Int) {
+    assertFocused(TAG_MEMORIZE_TEXT)
+    assertThat(textOf("listening_button_name")).isEqualTo(reader.getString(R.string.tv_memorize_text, reader.getString(value)))
+    assertFits()
+    // the shorter value is there while another button is selected
+    press(LEFT)
+    assertThat(textsOf("listening_button_value")).contains(reader.getString(value))
+    assertFits()
+    press(RIGHT)
+  }
+
+  private fun textsOf(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
 
   @Test
   fun `the last button is remembered in the next verse, on opening it again, and when the screen is made again`() {
@@ -485,13 +508,11 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     controller.close()
     memorize(SuraAyah(2, 284))
     assertThat(memorize.options).isEqualTo(
-      MemorizeOptions(MemorizeRange.LAST_TWO, times = 2, isTextHidden = true, isWhite = true, isSlow = true)
+      MemorizeOptions(MemorizeRange.LAST_TWO, times = 2, isWhite = true, isSlow = true)
     )
     finishListening()
-    // the text is hidden, so they open on showing it
-    press(UP)
-    press(RIGHT)
-    openOptions(presses = 0)
+    showButtons()
+    openOptions()
     assertThat(OPTIONS.map { textOf("${it.first}_value") }).isEqualTo(values)
   }
 
@@ -631,7 +652,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     press(OK)
     assertThat(sentActions()).isEmpty()
     assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(1)))
-    repeat(4) { press(DOWN) }
+    repeat(3) { press(DOWN) }
     press(OK)
     serve()
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
@@ -742,8 +763,8 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertFocused(focus)
   }
 
-  private fun openOptions(presses: Int = 3) {
-    repeat(presses) { press(RIGHT) }
+  private fun openOptions() {
+    repeat(3) { press(RIGHT) }
     assertFocused(TAG_MEMORIZE_OPTIONS)
     press(OK)
     waitFor(500)
@@ -793,6 +814,6 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     const val OK = KeyEvent.KEYCODE_DPAD_CENTER
     const val TEXT = "memorize_text_only"
     val BUTTONS = listOf(TAG_MEMORIZE_NEXT, TAG_MEMORIZE_AGAIN, TAG_MEMORIZE_TEXT, TAG_MEMORIZE_OPTIONS, TAG_MEMORIZE_PREVIOUS)
-    val OPTIONS = listOf("times" to 7, "range" to 3, "text" to 2, "page" to 2, "speed" to 2).map { "memorize_option_${it.first}" to it.second }
+    val OPTIONS = listOf("times" to 7, "range" to 3, "page" to 2, "speed" to 2).map { "memorize_option_${it.first}" to it.second }
   }
 }
