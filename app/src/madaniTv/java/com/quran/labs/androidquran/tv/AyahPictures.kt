@@ -36,7 +36,9 @@ class AyahPicture(
   val before: List<AyahPiece>,
   val numbers: List<AyahNumber>,
   val numbersBefore: List<AyahNumber>,
-  /** Its number is a part of its letters, and this is where. */
+  /** Its number as it is among its letters, for when these are hidden. */
+  val number: AyahPiece?,
+  /** The same for when it can't be told from the letters. */
   val drawnNumber: AyahNumber?,
   /** The page has colours of its own, as those of the tajweed. */
   val isColored: Boolean
@@ -153,6 +155,7 @@ class AyahPictures @Inject constructor(
       numbersBefore = numbers
         .filter { (it.lineId == lineBefore || it.lineId == first) && isBefore(it.sura, it.ayah) }
         .map { it.toNumber() },
+      number = null,
       drawnNumber = null,
       isColored = false
     )
@@ -252,13 +255,15 @@ class AyahPictures @Inject constructor(
     val ayah = cut.ayah ?: return null
     fun Word.toNumber() = AyahNumber(this.ayah, (left + right) / 2, (this.top + this.bottom) / 2)
     val numbers = data.numbers.filter { it.sura == verse.sura && it.ayah == verse.ayah }.map { it.toNumber() }
+    val number = if (numbers.isEmpty()) numberOf(ayah, end.left, end.top - top, end.right, end.bottom - top) else null
     return AyahPicture(
       picture.width, listOf(ayah.toPiece(top)), listOfNotNull(cut.before?.toPiece(top)),
       numbers = numbers,
       numbersBefore = data.numbers
         .filter { number -> number.isBefore() && shown.any { it.line <= first && it.ayah == number.ayah && number.top in it.top..it.bottom } }
         .map { it.toNumber() },
-      drawnNumber = end.toNumber().takeIf { numbers.isEmpty() },
+      number = number?.toPiece(top),
+      drawnNumber = end.toNumber().takeIf { numbers.isEmpty() && number == null },
       isColored = pixels.isColored()
     )
   }

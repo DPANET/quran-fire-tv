@@ -20,6 +20,9 @@ enum class ReaderAction {
   SCROLL_TAFSIR_DOWN, SCROLL_TAFSIR_UP, SHOW_TAFSIR_LIST,
   PLAY_OR_PAUSE, PLAY, PAUSE, STOP, NEXT_RECITED_VERSE, PREVIOUS_RECITED_VERSE,
 
+  /** To what comes next in memorizing: what was hidden, and then the next verse. */
+  CARRY_ON,
+
   /** The key does nothing here, and must not reach a view that nobody can see. */
   IGNORE
 }
@@ -120,7 +123,7 @@ fun memorizeActionFor(keyCode: Int, panel: MemorizePanel, isLeftNext: Boolean): 
   val hasButtons = panel != MemorizePanel.NONE
   return when (keyCode) {
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-      if (hasButtons) null else ReaderAction.PLAY_OR_PAUSE
+      if (hasButtons) null else ReaderAction.CARRY_ON
 
     KeyEvent.KEYCODE_DPAD_UP -> if (hasButtons) null else ReaderAction.SHOW_CONTROLS
     KeyEvent.KEYCODE_DPAD_DOWN -> when {

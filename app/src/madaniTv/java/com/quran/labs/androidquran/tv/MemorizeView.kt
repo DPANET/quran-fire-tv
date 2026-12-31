@@ -40,6 +40,11 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -105,7 +110,8 @@ internal class MemorizeColors(
 /** The verse on the screen. The [text] is for when its page can't be used. */
 class MemorizeShown(val verse: MemorizeVerse, val text: ListeningVerse?)
 
-data class MemorizeOption(val tag: String, val name: String, val value: String, val onClick: () -> Unit)
+/** Select goes to the next value, and the arrows to the next or previous one. */
+data class MemorizeOption(val tag: String, val name: String, val value: String, val onChange: (step: Int) -> Unit)
 
 /**
  * One verse, large and in the letters of its own page, with nothing of the next one. The words
@@ -193,6 +199,7 @@ private fun Ayah(picture: AyahPicture, colors: MemorizeColors, isCovered: Boolea
   val measurer = rememberTextMeasurer()
   val digits = remember { NumberFormat.getIntegerInstance(Locale.forLanguageTag("ar-EG")) }
   val images = remember(picture) { picture.ayah.map { it to it.bitmap.asImageBitmap() } }
+  val number = remember(picture) { listOfNotNull(picture.number).map { it to it.bitmap.asImageBitmap() } }
   val imagesBefore = remember(picture) { picture.before.map { it to it.bitmap.asImageBitmap() } }
   val isDark = colors === MemorizeColors.Dark
   Canvas(
@@ -228,16 +235,14 @@ private fun Ayah(picture: AyahPicture, colors: MemorizeColors, isCovered: Boolea
 
     draw(imagesBefore, ColorFilter.tint(colors.before))
     picture.numbersBefore.forEach { draw(it, colors.before) }
-    if (!isCovered) {
-      draw(
-        images,
-        when {
-          !picture.isColored -> ColorFilter.tint(colors.text)
-          isDark -> ColorFilter.colorMatrix(ColorMatrix(NightModeColorMatrix.create(TEXT_BRIGHTNESS, BACKGROUND_BRIGHTNESS)))
-          else -> null
-        }
-      )
-    }
+    draw(
+      if (isCovered) number else images,
+      when {
+        !picture.isColored -> ColorFilter.tint(colors.text)
+        isDark -> ColorFilter.colorMatrix(ColorMatrix(NightModeColorMatrix.create(TEXT_BRIGHTNESS, BACKGROUND_BRIGHTNESS)))
+        else -> null
+      }
+    )
     picture.numbers.forEach { draw(it, colors.text) }
     if (isCovered) picture.drawnNumber?.let { draw(it, colors.text) }
   }
@@ -278,6 +283,7 @@ private const val PAGE_LINES = 15
 @Composable
 private fun OptionList(options: List<MemorizeOption>, isOpen: Boolean, colors: MemorizeColors) {
   val start = remember { FocusRequester() }
+  val toRight = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
   Column(
     Modifier
       .width(400.dp)
@@ -295,9 +301,17 @@ private fun OptionList(options: List<MemorizeOption>, isOpen: Boolean, colors: M
       FocusButton(
         tag = option.tag,
         isOpen = isOpen,
-        onClick = option.onClick,
+        onClick = { option.onChange(1) },
         shape = ButtonShape,
-        modifier = Modifier.fillMaxWidth().height(44.dp).then(if (index == 0) Modifier.focusRequester(start) else Modifier),
+        modifier = Modifier.fillMaxWidth().height(44.dp).onKeyEvent { event ->
+          val step = when (event.key) {
+            Key.DirectionRight -> toRight
+            Key.DirectionLeft -> -toRight
+            else -> return@onKeyEvent false
+          }
+          if (event.type == KeyEventType.KeyDown) option.onChange(step)
+          true
+        }.then(if (index == 0) Modifier.focusRequester(start) else Modifier),
         padding = PaddingValues(horizontal = 12.dp),
         restingColor = colors.text,
         focusedColor = colors.focus,

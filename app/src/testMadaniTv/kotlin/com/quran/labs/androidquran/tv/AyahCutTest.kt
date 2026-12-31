@@ -169,4 +169,26 @@ class AyahCutTest {
   private companion object {
     const val INK = 0xFF000000.toInt()
   }
+
+  @Test
+  fun `the number comes without the letters beside it, also when one touches its frame`() {
+    listOf(false, true).forEach { isTouching ->
+      val width = 180
+      val pixels = IntArray(width * 70)
+      fun draw(xs: IntRange, ys: IntRange) = ys.forEach { y -> xs.forEach { x -> pixels[y * width + x] = -1 } }
+      for (y in 2..58) for (x in 60..116) if (y == 2 || y == 58 || x == 60 || x == 116) draw(x..x, y..y)
+      draw(87..89, 25..35)
+      draw((if (isTouching) 117 else 125)..165, 15..20)
+      val number = checkNotNull(numberOf(InkLayer(5, 7, width, 70, pixels), 65f, 9f, 122f, 66f))
+      assertThat(number.width).isAtMost(58)
+      assertThat(listOf(number.left, number.top, number.height)).containsExactly(65, 9, 57).inOrder()
+      assertThat(number.pixels[28 * number.width + 28]).isEqualTo(-1)
+    }
+  }
+
+  @Test
+  fun `letters without a frame aren't a number`() {
+    val pixels = IntArray(60 * 24) { if (it / 60 in 9..11) -1 else 0 }
+    assertThat(numberOf(InkLayer(0, 0, 60, 24, pixels), 20f, 2f, 40f, 21f)).isNull()
+  }
 }

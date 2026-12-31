@@ -184,15 +184,68 @@ private fun cutAyah(
   return AyahCut(layerOf(InkOwner.AYAH), layerOf(InkOwner.BEFORE))
 }
 
+/**
+ * Takes the number at the end of a verse out of its letters: the frame, which is the largest piece in
+ * the place of the number, and the digits in the middle of it.
+ *
+ * Returns null when a letter can't be told from the frame, or it isn't one.
+ */
+internal fun numberOf(ayah: InkLayer, placeLeft: Float, placeTop: Float, placeRight: Float, placeBottom: Float): InkLayer? {
+  val place = InkPlace(
+    InkOwner.AYAH, 0, placeLeft - ayah.left, placeTop - ayah.top, placeRight - ayah.left, placeBottom - ayah.top
+  )
+  return numberOf(ayah, place, null) ?: BooleanArray(ayah.pixels.size).let { frame ->
+    // a letter can be joined to it
+    VerseNumber(place, InkOwner.HIDDEN).markFrame(ayah.pixels, ayah.width, ayah.height, frame, isAlone = true)
+    numberOf(ayah, place, frame)
+  }
+}
+
+private fun numberOf(ayah: InkLayer, place: InkPlace, frames: BooleanArray?): InkLayer? {
+  val runs = findRuns(ayah.pixels, ayah.width, ayah.height, frames)
+  val pieces = (0 until runs.count).groupBy { runs.rootOf(it) }.values
+  val frame = pieces.maxByOrNull { piece -> piece.sumOf { runs.lengthIn(it, listOf(place)).toDouble() } } ?: return null
+  val left = frame.minOf { runs.start[it] }
+  val right = frame.maxOf { runs.end[it] }
+  val top = runs.row[frame.first()]
+  val bottom = runs.row[frame.last()] + 1
+  val size = place.bottom - place.top
+  if ((right - left) / size !in FRAME_WIDTH || (bottom - top) / size !in FRAME_HEIGHT) return null
+  val x = (left + right) / 2f
+  val y = (top + bottom) / 2f
+  val digits = pieces.filter { piece ->
+    piece !== frame && hypot(
+      (piece.minOf { runs.start[it] } + piece.maxOf { runs.end[it] }) / 2f - x,
+      (runs.row[piece.first()] + runs.row[piece.last()] + 1) / 2f - y
+    ) < size * DIGITS
+  }
+  if (digits.isEmpty()) return null
+  val width = right - left
+  val copy = IntArray(width * (bottom - top))
+  (digits.flatten() + frame).forEach { run ->
+    val row = runs.row[run]
+    if (row !in top until bottom || runs.start[run] < left || runs.end[run] > right) return null
+    ayah.pixels.copyInto(
+      copy, (row - top) * width + runs.start[run] - left, row * ayah.width + runs.start[run], row * ayah.width + runs.end[run]
+    )
+  }
+  return InkLayer(ayah.left + left, ayah.top + top, width, bottom - top, copy)
+}
+
+/** The size of a frame, and how far from its middle the digits are, as parts of the height of its place. */
+private val FRAME_WIDTH = 0.9f..1.075f
+private val FRAME_HEIGHT = 0.85f..1.05f
+private const val DIGITS = 0.3f
+
 /** The number at the end of a verse, with the verse of [next] after it on the same line. */
 private class VerseNumber(val place: InkPlace, val next: InkOwner) {
   val width = place.right - place.left
 
   /**
    * Marks what's drawn of its frame. Its two sides are alike, so what's only on the left is a letter
-   * of the next verse.
+   * of the next verse. With [isAlone] what's only on the right is a letter too, but not the digits.
    */
-  fun markFrame(pixels: IntArray, pictureWidth: Int, pictureHeight: Int, frames: BooleanArray) {
+  fun markFrame(pixels: IntArray, pictureWidth: Int, pictureHeight: Int, frames: BooleanArray, isAlone: Boolean = false) {
     val rows = max(place.top.toInt(), 0) until min(place.bottom.toInt() + 1, pictureHeight)
     val columns = max(place.left.toInt() - 2, 0) until min(place.right.toInt() + 2, pictureWidth)
     fun hasInk(x: Int, y: Int) = y in rows && x in columns && pixels[y * pictureWidth + x] ushr 24 != 0
@@ -204,7 +257,8 @@ private class VerseNumber(val place: InkPlace, val next: InkOwner) {
     }
     for (y in rows) for (x in columns) {
       if (!hasInk(x, y)) continue
-      frames[y * pictureWidth + x] = 2 * x >= middle ||
+      frames[y * pictureWidth + x] = !isAlone && 2 * x >= middle ||
+        isAlone && hypot(x - middle / 2f, y - (place.top + place.bottom) / 2) < (place.bottom - place.top) * DIGITS ||
         (-1..1).any { dy -> (-1..1).any { dx -> hasInk(middle - x + dx, y + dy) } }
     }
   }

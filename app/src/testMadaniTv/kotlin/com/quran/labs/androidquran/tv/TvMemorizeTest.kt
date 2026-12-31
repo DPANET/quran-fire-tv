@@ -60,7 +60,7 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     waitFor(500)
     assertTurn(verse)
     memorize.change(memorize.options.copy(times = 3))
-    press(OK)
+    press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     serve()
     for (time in 1..3) {
       assertThat(memorize.isTurn).isFalse()
@@ -331,12 +331,12 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     waitFor(60_000)
     assertThat(memorize.panel).isEqualTo(MemorizePanel.NONE)
     compose.onNodeWithTag("memorize_buttons").assertDoesNotExist()
-    press(OK)
+    press(KeyEvent.KEYCODE_MEDIA_PLAY)
     serve()
     assertThat(memorize.isTurn).isFalse()
     assertThat(request.start).isEqualTo(SuraAyah(2, 284))
     finishListening()
-    press(LEFT)
+    press(OK)
     serve()
     assertThat(request.start).isEqualTo(SuraAyah(2, 285))
     finishListening()
@@ -628,11 +628,10 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     memorize(SuraAyah(2, 284))
     press(UP)
     openOptions()
-    press(DOWN)
     press(OK)
     assertThat(sentActions()).isEmpty()
     assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(1)))
-    repeat(3) { press(DOWN) }
+    repeat(4) { press(DOWN) }
     press(OK)
     serve()
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
@@ -643,6 +642,65 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     assertThat(request.playbackSpeed).isEqualTo(0.75f)
     assertThat(request.rangeRepeatInfo).isEqualTo(1)
     assertThat(textOf("memorize_state")).isEqualTo(reader.getString(R.string.tv_memorize_listening_times, number(1), number(2)))
+  }
+  // endregion
+
+  // region Without the reciter
+
+  @Test
+  fun `without the reciter it's always their turn, and select goes to the next verse`() {
+    memorize(SuraAyah(2, 285), MemorizeOptions(times = MemorizeOptions.OFF))
+    assertTurn(SuraAyah(2, 285))
+    assertThat(playback).isNull()
+    press(OK)
+    serve()
+    assertTurn(SuraAyah(2, 286))
+    assertThat(playback).isNull()
+    press(OK)
+    assertThat(memorize.verse).isEqualTo(SuraAyah(2, 286))
+    assertMessage(R.string.tv_last_ayah)
+    press(RIGHT)
+    assertTurn(SuraAyah(2, 285))
+    // only when they're asked to, and only this one
+    press(KeyEvent.KEYCODE_MEDIA_PLAY)
+    serve()
+    assertThat(memorize.isTurn).isFalse()
+    assertThat(recitedVerses()).containsExactly(285)
+    assertTurn(SuraAyah(2, 285))
+  }
+
+  @Test
+  fun `select shows a hidden verse before it goes on to the next one`() {
+    memorize(SuraAyah(2, 283), MemorizeOptions(times = MemorizeOptions.OFF, isTextHidden = true))
+    listOf(283, 284).forEach {
+      assertTurn(SuraAyah(2, it))
+      assertThat(memorize.isCovered).isTrue()
+      press(OK)
+      assertTurn(SuraAyah(2, it))
+      assertThat(memorize.isCovered).isFalse()
+      press(OK)
+    }
+    assertThat(memorize.isCovered).isTrue()
+  }
+
+  @Test
+  fun `the arrows change an option both ways, and the reciter stops when they're turned off`() {
+    memorize(SuraAyah(2, 284))
+    showButtons()
+    openOptions()
+    val before = if (forward == RIGHT) LEFT else RIGHT
+    press(before)
+    assertFocused("memorize_option_times")
+    assertThat(memorize.options.isReciterOff).isTrue()
+    assertFits()
+    press(forward)
+    assertThat(memorize.options.times).isEqualTo(1)
+    press(before)
+    back()
+    serve()
+    assertTurn(SuraAyah(2, 284))
+    assertThat(playback).isNull()
+    assertThat(textOf("listening_button_name")).isEqualTo(reader.getString(R.string.tv_memorize_options))
   }
   // endregion
 
@@ -735,6 +793,6 @@ abstract class TvMemorizeTest : TvRecitationTestBase() {
     const val OK = KeyEvent.KEYCODE_DPAD_CENTER
     const val TEXT = "memorize_text_only"
     val BUTTONS = listOf(TAG_MEMORIZE_NEXT, TAG_MEMORIZE_AGAIN, TAG_MEMORIZE_TEXT, TAG_MEMORIZE_OPTIONS, TAG_MEMORIZE_PREVIOUS)
-    val OPTIONS = listOf("range" to 3, "times" to 6, "text" to 2, "page" to 2, "speed" to 2).map { "memorize_option_${it.first}" to it.second }
+    val OPTIONS = listOf("times" to 7, "range" to 3, "text" to 2, "page" to 2, "speed" to 2).map { "memorize_option_${it.first}" to it.second }
   }
 }

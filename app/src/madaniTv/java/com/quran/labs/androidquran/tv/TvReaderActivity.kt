@@ -935,7 +935,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       },
       large(
         TAG_MEMORIZE_OPTIONS, R.string.tv_memorize_options, TvIcons.Options,
-        value = if (times == MemorizeOptions.UNTIL_STOPPED) "\u221E" else "\u00D7${QuranUtils.getLocalizedNumber(times)}",
+        value = when (times) {
+          MemorizeOptions.OFF -> getString(R.string.tv_memorize_reciter_off)
+          MemorizeOptions.UNTIL_STOPPED -> "\u221E"
+          else -> "\u00D7${QuranUtils.getLocalizedNumber(times)}"
+        },
         onClick = memorize::showOptions
       ),
       large(
@@ -948,38 +952,32 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun memorizeOptions(): List<MemorizeOption> {
     val options = memorize.options
-    fun option(tag: String, name: Int, value: String, changed: MemorizeOptions) =
-      MemorizeOption("memorize_option_$tag", getString(name), value) { memorize.change(changed) }
+    fun option(tag: String, name: Int, value: String, changed: (step: Int) -> MemorizeOptions) =
+      MemorizeOption("memorize_option_$tag", getString(name), value) { memorize.change(changed(it)) }
     return listOf(
       option(
-        "range", R.string.tv_memorize_range,
-        getString(nameOf(options.range)),
-        options.withNextRange()
-      ),
-      option(
-        "times", R.string.tv_memorize_times,
-        if (options.times == MemorizeOptions.UNTIL_STOPPED) {
-          getString(R.string.tv_memorize_until_stopped)
-        } else {
-          QuranUtils.getLocalizedNumber(options.times)
-        },
-        options.withNextTimes()
-      ),
+        "times", R.string.tv_memorize_reciter,
+        when (options.times) {
+          MemorizeOptions.OFF -> getString(R.string.tv_memorize_reciter_off)
+          MemorizeOptions.UNTIL_STOPPED -> getString(R.string.tv_memorize_until_stopped)
+          else -> resources.getQuantityString(
+            R.plurals.tv_memorize_reciter_times, options.times, QuranUtils.getLocalizedNumber(options.times)
+          )
+        }
+      ) { options.withNextTimes(it) },
+      option("range", R.string.tv_memorize_range, getString(nameOf(options.range))) { options.withNextRange(it) },
       option(
         "text", R.string.tv_memorize_text,
-        getString(if (options.isTextHidden) R.string.tv_memorize_text_hidden else R.string.tv_memorize_text_shown),
-        options.copy(isTextHidden = !options.isTextHidden)
-      ),
+        getString(if (options.isTextHidden) R.string.tv_memorize_text_hidden else R.string.tv_memorize_text_shown)
+      ) { options.copy(isTextHidden = !options.isTextHidden) },
       option(
         "page", R.string.tv_memorize_page,
-        getString(if (options.isWhite) R.string.tv_memorize_page_white else R.string.tv_memorize_page_dark),
-        options.copy(isWhite = !options.isWhite)
-      ),
+        getString(if (options.isWhite) R.string.tv_memorize_page_white else R.string.tv_memorize_page_dark)
+      ) { options.copy(isWhite = !options.isWhite) },
       option(
         "speed", R.string.tv_memorize_speed,
-        getString(if (options.isSlow) R.string.tv_memorize_speed_slow else R.string.tv_memorize_speed_normal),
-        options.copy(isSlow = !options.isSlow)
-      )
+        getString(if (options.isSlow) R.string.tv_memorize_speed_slow else R.string.tv_memorize_speed_normal)
+      ) { options.copy(isSlow = !options.isSlow) }
     )
   }
   // endregion
@@ -1038,7 +1036,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
       ReaderAction.STOP -> player.stop()
       ReaderAction.NEXT_RECITED_VERSE -> player.nextVerse()
       ReaderAction.PREVIOUS_RECITED_VERSE -> player.previousVerse()
-      ReaderAction.IGNORE -> Unit
+      ReaderAction.CARRY_ON, ReaderAction.IGNORE -> Unit
     }
   }
 
