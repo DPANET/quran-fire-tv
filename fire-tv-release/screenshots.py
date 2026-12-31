@@ -22,6 +22,7 @@ SCREENS = [
     '5. The list of surahs',
     '6. The list of reciters',
     '7. Dark pages',
+    '8. Memorize, with its buttons',
 ]
 
 

@@ -1,7 +1,7 @@
 Quran TV brings the pages of the Madani Mushaf to the big screen, made for the Fire TV remote.
 
 READ
-- Two pages side by side, or one large page
+- Two pages side by side, one page as wide as the screen, or one whole page
 - Left and Right turn the page, Up and Down move from ayah to ayah
 - Light and dark pages
 - Menus that hide themselves, so only the page is on the screen
@@ -12,8 +12,15 @@ LISTEN
 - Stream them, or download surahs to listen offline
 - The ayah being recited is highlighted, and the pages turn along
 - Repeat an ayah, or change the speed
+- A listening view with only the ayah being recited, and a timer that stops the recitation
 - Play, Pause, Rewind and Fast Forward on the remote work too
 - Recitation plays on when you press Home, and stops when you leave the app with Back
+
+MEMORIZE
+- One ayah at a time, large, in the same letters and place as on its page
+- The reciter reads it once or as often as you choose, and then it is your turn
+- Or turn the reciter off and go at your own pace
+- Hide the ayah to test yourself, and press Select to check
 
 UNDERSTAND
 - Download translations and tafsir in many languages
@@ -21,7 +28,7 @@ UNDERSTAND
 - Search the Quran
 
 KEEP YOUR PLACE
-- Bookmark pages and ayahs
+- Three bookmarks for pages and ayahs, and as many favorite ayahs as you like
 - Pick up again from your last page
 
 No ads, no account and no purchases. Your bookmarks stay on your device. An internet connection is needed to get pages, recitations and translations the first time.
