@@ -19,7 +19,7 @@ A free Quran app for Amazon Fire TV and Google TV, made for the remote. No ads a
 
 ## Features
 
-- 📖 **Read** the Madani Mushaf, as two pages side by side, one page at full width, or one whole page
+- 📖 **Read** the Madani, Shemerly or color-coded Tajweed Mushaf, as two pages side by side, one page at full width, or one whole page
 - 🎧 **Listen** to 34 recitations, streamed or downloaded, with the ayah being recited highlighted
 - 🎓 **Memorize** one ayah at a time: large, in the letters of its own page, read to you a few times and then your turn
 - 📚 **Understand** with tafsir and translations beside the page

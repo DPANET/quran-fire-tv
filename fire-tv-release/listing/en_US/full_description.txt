@@ -1,38 +1,39 @@
-Quran TV brings the pages of the Madani Mushaf to the big screen, made for the Fire TV remote.
+Bring the Quran to the biggest screen in your home. Quran TV is designed for your television and remote, so you can read, listen, memorize and reflect, alone or with your family.
 
-READ
-- Two pages side by side, one page as wide as the screen, or one whole page
-- Left and Right turn the page, Up and Down move from ayah to ayah
-- Light and dark pages
-- Menus that hide themselves, so only the page is on the screen
-- Go straight to any surah, juz', page or ayah
+READ THE MUSHAF YOU KNOW
+• Choose from several Madani prints, the Shemerly Mushaf, or a Tajweed Mushaf with color-coded rules
+• View two facing pages like an open Mushaf, one full page, or one large page as wide as the screen
+• Switch between light and dark pages
+• Enjoy a clear page, with menus that disappear while you read
 
-LISTEN
-- 34 recitations, among them Al-Afasy, As-Sudais, Al-Muaiqly, Abd Al-Basit, Minshawi and Husary
-- Stream them, or download surahs to listen offline
-- The ayah being recited is highlighted, and the pages turn along
-- Repeat an ayah, or change the speed
-- A listening view with only the ayah being recited, and a timer that stops the recitation
-- Play, Pause, Rewind and Fast Forward on the remote work too
-- Recitation plays on when you press Home, and stops when you leave the app with Back
+LISTEN AND FOLLOW ALONG
+• 34 recitations by renowned reciters, including Al-Afasy, As-Sudais, Al-Muaiqly, Abdul Basit, Al-Minshawi and Al-Husary
+• Each ayah is highlighted as it is recited, and the pages turn for you
+• Focus on one ayah at a time in the listening view, with its translation if you wish
+• Repeat an ayah, adjust the speed, or set a timer to stop the recitation
+• Download surahs to listen offline
 
-MEMORIZE
-- One ayah at a time, large, in the same letters and place as on its page
-- The reciter reads it once or as often as you choose, and then it is your turn
-- Or turn the reciter off and go at your own pace
-- Hide the ayah to test yourself, and press Select to check
+MEMORIZE WITH CONFIDENCE
+• See each ayah in large text, with the same script and position as on the page
+• Listen once or as many times as you need, then recite it yourself
+• Hide the ayah to test your memory, then reveal it to check
+• Turn the reciter off and revise at your own pace
 
-UNDERSTAND
-- Download translations and tafsir in many languages
-- Read the tafsir of one ayah beside its page, or whole pages of translation
-- Search the Quran
+UNDERSTAND WHAT YOU READ
+• Open the tafsir of any ayah beside its page
+• Choose from well-known Arabic tafsirs, including Ibn Kathir, At-Tabari, Al-Qurtubi, As-Sa'di and Al-Muyassar
+• Read translations in many languages, including English, French, Spanish, German and Russian
 
-KEEP YOUR PLACE
-- Three bookmarks for pages and ayahs, and as many favorite ayahs as you like
-- Pick up again from your last page
+FIND YOUR PLACE IN MOMENTS
+• Go straight to any surah, juz', page or ayah
+• Search the Quran
+• Continue from the last page you read
+• Keep three bookmarks and as many favorite ayahs as you like
 
-No ads, no account and no purchases. Your bookmarks stay on your device. An internet connection is needed to get pages, recitations and translations the first time.
+MADE FOR YOUR REMOTE
+• Turn pages, choose an ayah and control the recitation using only your remote
+• Menus in English, Arabic and other languages
 
-The menus are in English, Arabic and other languages.
+No ads. No account. Just the Quran.
 
-Quran TV is free, open source software under the GNU GPL version 3, based on Quran for Android. The source code is at github.com/DPANET/quran-fire-tv.
+An internet connection is needed to download pages, recitations and translations.
