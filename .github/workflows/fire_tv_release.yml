@@ -15,14 +15,16 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}
 
 jobs:
-  release:
-    name: Build and sign
+  # at the same time as the build, and nothing is offered before both are done
+  tests:
+    name: Test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the Code
@@ -45,6 +47,22 @@ jobs:
         run: ./gradlew :app:testMadaniTvDebugUnitTest $KEY_TESTS -PdisableFirebase
         env:
           KEY_TESTS: ${{ !inputs.all_tests && '-PkeyTests' || '' }}
+
+  build:
+    name: Build and sign
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the Code
+        uses: actions/checkout@v7
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version-file: .github/workflows/.java-version
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Get the signing key
         run: |
@@ -77,6 +95,28 @@ jobs:
           mv app/build/outputs/bundle/madaniTvRelease/app-madaniTv-release.aab quran-tv.aab
           mv app/build/outputs/apk_from_bundle/madaniTvRelease/*.apk from-bundle.apk
           bash fire-tv-release/check-bundle.sh quran-tv.aab from-bundle.apk quran-tv.apk
+
+      - name: Keep both for the next job
+        uses: actions/upload-artifact@v7
+        with:
+          name: unchecked
+          path: |
+            quran-tv.apk
+            quran-tv.aab
+          retention-days: 1
+
+  release:
+    name: Offer the files
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the Code
+        uses: actions/checkout@v7
+
+      - name: Get both files
+        run: gh run download "$GITHUB_RUN_ID" -n unchecked
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Offer the APK for Amazon
         uses: actions/upload-artifact@v7
