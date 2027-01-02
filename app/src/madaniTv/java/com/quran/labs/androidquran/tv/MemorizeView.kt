@@ -101,7 +101,7 @@ internal class MemorizeColors(
       Color(0xFF12181D), Color(0xFF3D4F5A), Color(0xFF2A363E), Color(0xFF1B242C)
     )
     val White = MemorizeColors(
-      Color(0xFFF4EFE6), Color(0xFF12181D), Color(0xFF757472), Color(0xFF12577A), Color(0xFF12577A),
+      Color(LightSheet.SHINE), Color(0xFF12181D), Color(0xFF757472), Color(0xFF12577A), Color(0xFF12577A),
       Color(0xFFFFFFFF), Color(0xFFB3AA97), Color(0xFFCFC7B6), Color(0xFFFBF8F2)
     )
   }

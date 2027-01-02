@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -162,6 +163,7 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
   private var pageView = PageView.TWO_PAGES
   private val isDualPages: Boolean get() = pageView == PageView.TWO_PAGES
   private var isLineByLine = false
+  private val isLightSheet: Boolean get() = !look.isDark && quranSettings.isLightPage && !isTranslation
 
   private var isListAskedFor = false
 
@@ -349,6 +351,11 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
       override fun onChildViewRemoved(parent: View, child: View) = Unit
     })
+    // pages set their own paper each time that they are updated
+    viewPager.viewTreeObserver.addOnPreDrawListener {
+      if (isLightSheet) LightSheet.showThrough(viewPager)
+      true
+    }
 
     // the pager fills the screen, so that pages slide in from its edge and not out of nowhere
     viewPager.clipToPadding = false
@@ -1541,16 +1548,14 @@ class TvReaderActivity : AppCompatActivity(), ReadingHost, AyahSelectedListener,
 
   private fun updateBackground() {
     look.applyTo(viewPager)
+    if (!isLightSheet) LightSheet.hide(viewPager) else if (isLineByLine) LightSheet.blend(viewPager)
     // the line at their side belongs to the look, and stays as it was until they are drawn again
     viewPager.children.forEach { it.invalidate() }
-    root.setBackgroundColor(
-      when {
-        look.isDark -> look.background
-        // white from edge to edge glares on a TV, and hides where the book ends
-        quranSettings.isLightPage && !isTranslation -> getColor(R.color.tv_around_light_pages)
-        else -> quranSettings.pageThemeBackgroundColor
-      }
-    )
+    root.background = when {
+      look.isDark -> ColorDrawable(look.background)
+      isLightSheet -> LightSheet(isDualPages)
+      else -> ColorDrawable(quranSettings.pageThemeBackgroundColor)
+    }
   }
 
   private fun showMessage(text: String) {

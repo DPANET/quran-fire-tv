@@ -6,8 +6,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import androidx.core.view.descendants
 import androidx.preference.PreferenceManager
@@ -25,6 +28,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
 
 /** One page at full width, with bars in place of its 15 lines. 2:284 has eleven of them, which is more than fits. */
 @Config(sdk = [30])
@@ -133,6 +137,61 @@ class LongVersePageTest : TvRecitationTestBase() {
     }
   }
 
+  @Test
+  fun `a light page is on one sheet of cream that is nowhere white, without the edges of a book`() {
+    openPage()
+    val screen = takePicture("sheet")
+    val paper = (0 until 1920).filter { it !in 190..1730 || it in 190..240 || it in 1690..1730 }
+    val between = placeOf(6).second + 15
+    val colors = paper.map { screen.getPixel(it, between) }
+    // never brighter than the memorize screen, and never gray
+    colors.forEach {
+      assertThat(Color.red(it)).isIn(215..0xF5)
+      assertThat(Color.red(it) - Color.blue(it)).isIn(11..20)
+    }
+    // no line and no side bar where the page begins or ends
+    paper.zipWithNext().filter { (a, b) -> b == a + 1 }.forEach { (a, b) ->
+      assertWithMessage("$a").that(abs(Color.red(screen.getPixel(a, between)) - Color.red(screen.getPixel(b, between)))).isAtMost(3)
+    }
+    assertThat(Color.red(screen.getPixel(960, between))).isIn(0xF3..0xF5)
+  }
+
+  @Test
+  fun `two light pages have a soft shade where they meet, and no line`() {
+    openPage(PageView.TWO_PAGES)
+    val screen = takePicture("two")
+    val row = (0 until 1920).map { Color.red(screen.getPixel(it, 1075)) }
+    assertThat(row.min()).isAtLeast(215)
+    row.zipWithNext().forEachIndexed { x, (a, b) -> assertWithMessage("$x").that(abs(a - b)).isAtMost(3) }
+    // brighter on both pages than between them
+    assertThat(row[960]).isLessThan(row[480] - 15)
+    assertThat(row[960]).isLessThan(row[1440] - 15)
+  }
+
+  @Test
+  fun `the paper of pages that are made of lines turns into the sheet`() {
+    openPage()
+    val around = FrameLayout(reader).apply { background = LightSheet(isTwoPages = false) }
+    val lines = View(reader).apply {
+      background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xFFF0EADF.toInt(), 0xFFFFFEFA.toInt(), 0xFFF0EADF.toInt()))
+    }
+    LightSheet.blend(lines)
+    around.addView(lines)
+    fun picture(isWithLines: Boolean): Bitmap {
+      lines.visibility = if (isWithLines) View.VISIBLE else View.INVISIBLE
+      around.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+      around.layout(0, 0, 640, 360)
+      return Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888).also { around.draw(Canvas(it)) }
+    }
+    val with = picture(true)
+    val without = picture(false)
+    for (x in 0 until 640) {
+      listOf(Color::red, Color::green, Color::blue).forEach { channel ->
+        assertWithMessage("$x").that(abs(channel(with.getPixel(x, 180)) - channel(without.getPixel(x, 180)))).isAtMost(1)
+      }
+    }
+  }
+
   /** Also keeps it as a file, to look at, if there's a folder for it. */
   private fun takePicture(name: String): Bitmap {
     val root = reader.window.decorView
@@ -144,16 +203,16 @@ class LongVersePageTest : TvRecitationTestBase() {
     return picture
   }
 
-  private fun openPage() {
+  private fun openPage(view: PageView = PageView.FULL_WIDTH) {
     val prefs = PreferenceManager.getDefaultSharedPreferences(context)
     prefs.edit().putString(Constants.PREF_PAGE_TYPE, "madani").commit()
-    PageView.FULL_WIDTH.save(prefs)
+    view.save(prefs)
     open(page = 49)
     installPage()
     // the pages were asked for before their pictures were there
     controller.close()
     open(page = 49)
-    waitUntil { image().drawable != null }
+    waitUntil { images().let { it.isNotEmpty() && it.first().drawable != null } }
     waitFor(1_000)
   }
 
@@ -194,6 +253,9 @@ class LongVersePageTest : TvRecitationTestBase() {
     return (place[1] + image.paddingTop + points[1]).toInt() to (place[1] + image.paddingTop + points[3]).toInt()
   }
 
+  private fun images() =
+    (reader.window.decorView as ViewGroup).descendants.filterIsInstance<HighlightingImageView>().toList()
+
   private fun image(): HighlightingImageView = scrollView().descendants.filterIsInstance<HighlightingImageView>().first()
 
   private fun scrollView(): ScrollView {
@@ -206,12 +268,14 @@ class LongVersePageTest : TvRecitationTestBase() {
 
   private fun installPage() {
     val files = reader.quranFileUtils
-    val name = QuranFileUtils.getPageFileName(49)
     val picture = Bitmap.createBitmap(1000, 1620, Bitmap.Config.ARGB_8888)
     val paint = Paint().apply { color = Color.BLACK }
     (1..15).forEach { Canvas(picture).drawRect(50f, topOf(it) + 0f, 950f, topOf(it) + 60f, paint) }
     listOf(reader.quranScreenInfo.widthParam, reader.quranScreenInfo.tabletWidthParam).distinct().forEach { width ->
-      File(files.getQuranImagesDirectory(width).apply { mkdirs() }, name).outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      listOf(49, 50).forEach { page ->
+        File(files.getQuranImagesDirectory(width).apply { mkdirs() }, QuranFileUtils.getPageFileName(page)).outputStream()
+          .use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+      }
       val file = File(files.quranAyahDatabaseDirectory.apply { mkdirs() }, files.getAyaPositionFileName(width))
       file.delete()
       SQLiteDatabase.openOrCreateDatabase(file, null).use { rows ->
